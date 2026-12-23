@@ -11,6 +11,8 @@ const (
 	KindConfig
 	KindExternal
 	KindCancel
+	KindJWT
+	KindExpiration
 )
 
 type Error struct {
@@ -36,6 +38,10 @@ func (k Kind) String() string {
 		return "external"
 	case KindCancel:
 		return "cancel"
+	case KindJWT:
+		return "JWT"
+	case KindExpiration:
+		return "expiration"
 	default:
 		return "unknown"
 	}

@@ -6,8 +6,12 @@ import (
 )
 
 var (
-	ErrEmptyAnimeID   = stderrors.New("anime id is empty")
-	ErrInvalidEpisode = stderrors.New("episode must be greater than zero")
+	ErrEmptyAnimeID      = stderrors.New("anime id is empty")
+	ErrInvalidEpisode    = stderrors.New("episode must be greater than zero")
+	ErrCacheMiss         = stderrors.New("cache: key not found")
+	ErrTokenNotFound     = stderrors.New("token no encontrado")
+	ErrTokenReused       = stderrors.New("token de refresh ya utilizado")
+	ErrInvalidCacheValue = stderrors.New("cache: valor no serializable a JSON")
 )
 
 func Classify(err error) Kind {

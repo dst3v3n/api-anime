@@ -5,29 +5,29 @@ import (
 	"errors"
 	"net/http"
 
-	domainErrors "github.com/dst3v3n/api-anime/internal/domain/errors"
+	apperrors "github.com/dst3v3n/api-anime/internal/domain/errors"
 )
 
-func kindFromError(err error) domainErrors.Kind {
+func kindFromError(err error) apperrors.Kind {
 	switch {
 	case errors.Is(err, context.Canceled):
-		return domainErrors.KindCancel
+		return apperrors.KindCancel
 	case errors.Is(err, context.DeadlineExceeded):
-		return domainErrors.KindTimeout
+		return apperrors.KindTimeout
 	default:
-		return domainErrors.KindExternal
+		return apperrors.KindExternal
 	}
 }
 
-func kindFromStatus(code int) domainErrors.Kind {
+func kindFromStatus(code int) apperrors.Kind {
 	switch code {
 	case http.StatusNotFound:
-		return domainErrors.KindNotFound
+		return apperrors.KindNotFound
 	case http.StatusTooManyRequests:
-		return domainErrors.KindRateLimited
+		return apperrors.KindRateLimited
 	case http.StatusRequestTimeout, http.StatusGatewayTimeout:
-		return domainErrors.KindTimeout
+		return apperrors.KindTimeout
 	default:
-		return domainErrors.KindExternal
+		return apperrors.KindExternal
 	}
 }

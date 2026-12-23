@@ -6,7 +6,7 @@ import (
 	"regexp"
 
 	"github.com/dst3v3n/api-anime/internal/domain/dto"
-	domainErrors "github.com/dst3v3n/api-anime/internal/domain/errors"
+	apperrors "github.com/dst3v3n/api-anime/internal/domain/errors"
 )
 
 var (
@@ -20,17 +20,17 @@ func scriptEpisodeList(scriptContent string) (int, int, error) {
 
 	matches := episodesRegex.FindStringSubmatch(scriptContent)
 	if len(matches) < 2 {
-		return 0, 0, domainErrors.E(service, op, domainErrors.KindExternal,
+		return 0, 0, apperrors.E(service, op, apperrors.KindExternal,
 			errors.New("var episodes no encontrada en el script"))
 	}
 
 	var episodes []int
 	if err := json.Unmarshal([]byte(matches[1]), &episodes); err != nil {
-		return 0, 0, domainErrors.E(service, op, domainErrors.KindExternal, err)
+		return 0, 0, apperrors.E(service, op, apperrors.KindExternal, err)
 	}
 
 	if len(episodes) == 0 {
-		return 0, 0, domainErrors.E(service, op, domainErrors.KindExternal,
+		return 0, 0, apperrors.E(service, op, apperrors.KindExternal,
 			errors.New("la lista de episodios está vacía"))
 	}
 
@@ -45,13 +45,13 @@ func scriptInfo(scriptContent string) (string, error) {
 
 	matches := animeInfoRegex.FindStringSubmatch(scriptContent)
 	if len(matches) < 2 {
-		return "", domainErrors.E(service, op, domainErrors.KindExternal,
+		return "", apperrors.E(service, op, apperrors.KindExternal,
 			errors.New("var anime_info no encontrada en el script"))
 	}
 
 	var info []string
 	if err := json.Unmarshal([]byte(matches[1]), &info); err != nil {
-		return "", domainErrors.E(service, op, domainErrors.KindExternal, err)
+		return "", apperrors.E(service, op, apperrors.KindExternal, err)
 	}
 
 	if len(info) < 4 {
@@ -67,13 +67,13 @@ func scriptProvider(scriptContent string) ([]dto.Provider, error) {
 
 	matches := linkEpisodeRegex.FindStringSubmatch(scriptContent)
 	if len(matches) < 2 {
-		return nil, domainErrors.E(service, op, domainErrors.KindExternal,
+		return nil, apperrors.E(service, op, apperrors.KindExternal,
 			errors.New("var videos no encontrada en el script"))
 	}
 
 	var videos []video
 	if err := json.Unmarshal([]byte(matches[1]), &videos); err != nil {
-		return nil, domainErrors.E(service, op, domainErrors.KindExternal, err)
+		return nil, apperrors.E(service, op, apperrors.KindExternal, err)
 	}
 
 	for _, v := range videos {

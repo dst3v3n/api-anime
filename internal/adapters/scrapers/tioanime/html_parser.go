@@ -11,7 +11,7 @@ import (
 	"github.com/dst3v3n/api-anime/internal/adapters/scrapers/shared"
 	"github.com/dst3v3n/api-anime/internal/config"
 	"github.com/dst3v3n/api-anime/internal/domain/dto"
-	domainErrors "github.com/dst3v3n/api-anime/internal/domain/errors"
+	apperrors "github.com/dst3v3n/api-anime/internal/domain/errors"
 )
 
 const (
@@ -42,7 +42,7 @@ func parserSearch(htmlElement io.Reader) (dto.Anime, error) {
 
 	doc, err := goquery.NewDocumentFromReader(htmlElement)
 	if err != nil {
-		return dto.Anime{}, domainErrors.E(service, op, domainErrors.KindExternal, err)
+		return dto.Anime{}, apperrors.E(service, op, apperrors.KindExternal, err)
 	}
 
 	var animes []dto.AnimeStruct
@@ -52,7 +52,7 @@ func parserSearch(htmlElement io.Reader) (dto.Anime, error) {
 		href, _ := s.Find(selectorLink).Attr("href")
 		id, err := shared.ExtractID(href)
 		if err != nil {
-			log.Warn().Err(domainErrors.E(service, op, domainErrors.KindExternal, err)).
+			log.Warn().Err(apperrors.E(service, op, apperrors.KindExternal, err)).
 				Str("href", href).Msg("ID no extraído, elemento omitido")
 			return
 		}
@@ -79,7 +79,7 @@ func parserSearch(htmlElement io.Reader) (dto.Anime, error) {
 	})
 
 	if len(animes) == 0 {
-		return dto.Anime{}, domainErrors.E(service, op, domainErrors.KindExternal, err)
+		return dto.Anime{}, apperrors.E(service, op, apperrors.KindExternal, err)
 	}
 
 	return dto.Anime{TotalPages: pagination, Animes: animes, Source: source}, nil
@@ -95,7 +95,7 @@ func parserAnimeInfo(htmlElement io.Reader, idAnime string) (dto.AnimeInfo, erro
 
 	doc, err := goquery.NewDocumentFromReader(htmlElement)
 	if err != nil {
-		return anime, domainErrors.E(service, op, domainErrors.KindExternal, err)
+		return anime, apperrors.E(service, op, apperrors.KindExternal, err)
 	}
 
 	doc.Find(selectorAnimeSingle).Each(func(_ int, s *goquery.Selection) {
@@ -119,7 +119,7 @@ func parserAnimeInfo(htmlElement io.Reader, idAnime string) (dto.AnimeInfo, erro
 	})
 
 	if anime.Title == "" {
-		return anime, domainErrors.E(service, op, domainErrors.KindExternal,
+		return anime, apperrors.E(service, op, apperrors.KindExternal,
 			errors.New("no se encontró article.anime-single en el HTML"))
 	}
 
@@ -130,7 +130,7 @@ func parserAnimeInfo(htmlElement io.Reader, idAnime string) (dto.AnimeInfo, erro
 
 		id, err := shared.ExtractID(href)
 		if err != nil {
-			log.Warn().Err(domainErrors.E(service, op, domainErrors.KindExternal, err)).
+			log.Warn().Err(apperrors.E(service, op, apperrors.KindExternal, err)).
 				Str("href", href).Msg("ID no extraído, anime relacionado omitido")
 			return
 		}
@@ -182,7 +182,7 @@ func parserEpisodeStreaming(htmlElement io.Reader, idAnime string, episode uint)
 
 	doc, err := goquery.NewDocumentFromReader(htmlElement)
 	if err != nil {
-		return episodeStreaming, domainErrors.E(service, op, domainErrors.KindExternal, err)
+		return episodeStreaming, apperrors.E(service, op, apperrors.KindExternal, err)
 	}
 
 	title := doc.Find(selectorEpisodeTitle).Text()
@@ -213,7 +213,7 @@ func parserRecentEpisode(htmlElement io.Reader) ([]dto.RecentEpisode, error) {
 
 	doc, err := goquery.NewDocumentFromReader(htmlElement)
 	if err != nil {
-		return animeRecent, domainErrors.E(service, op, domainErrors.KindExternal, err)
+		return animeRecent, apperrors.E(service, op, apperrors.KindExternal, err)
 	}
 
 	doc.Find(selectorRecentArticle).Each(func(_ int, s *goquery.Selection) {
@@ -227,7 +227,7 @@ func parserRecentEpisode(htmlElement io.Reader) ([]dto.RecentEpisode, error) {
 
 		id, err := shared.ExtractID(href)
 		if err != nil {
-			log.Warn().Err(domainErrors.E(service, op, domainErrors.KindExternal, err)).
+			log.Warn().Err(apperrors.E(service, op, apperrors.KindExternal, err)).
 				Str("href", href).Msg("ID no extraído, elemento omitido")
 			return
 		}
