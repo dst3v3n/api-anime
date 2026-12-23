@@ -13,9 +13,8 @@ import (
 const serviceName = "tioanime"
 
 type detailService struct {
-	scraper     ports.ScraperPort
-	cache       ports.CachePort
-	enableCache bool
+	scraper ports.ScraperPort
+	cache   ports.CachePort
 }
 
 func (d *detailService) animeInfo(ctx context.Context, idAnime string) (dto.AnimeInfo, error) {
@@ -28,7 +27,7 @@ func (d *detailService) animeInfo(ctx context.Context, idAnime string) (dto.Anim
 	id := shared.NormalizeID(idAnime)
 	cacheKey := fmt.Sprintf("anime-info-%s", id)
 
-	info, err := shared.Cached(ctx, d.cache, d.enableCache, cacheKey, func(ctx context.Context) (dto.AnimeInfo, error) {
+	info, err := shared.Cached(ctx, d.cache, cacheKey, func(ctx context.Context) (dto.AnimeInfo, error) {
 		return d.scraper.AnimeInfo(ctx, id)
 	})
 	if err != nil {
@@ -50,7 +49,7 @@ func (d *detailService) episodeStreamingProvider(ctx context.Context, idAnime st
 	id := shared.NormalizeID(idAnime)
 	cacheKey := fmt.Sprintf("episode-streaming-%s-%d", id, episode)
 
-	res, err := shared.Cached(ctx, d.cache, d.enableCache, cacheKey, func(ctx context.Context) (dto.EpisodeStreamingProvider, error) {
+	res, err := shared.Cached(ctx, d.cache, cacheKey, func(ctx context.Context) (dto.EpisodeStreamingProvider, error) {
 		return d.scraper.EpisodeStreamingProvider(ctx, id, episode)
 	})
 	if err != nil {

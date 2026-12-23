@@ -1,98 +1,141 @@
 package config
 
 import (
-	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
-	"path/filepath"
-	"sync"
+	"strings"
 
-	domainErrors "github.com/dst3v3n/api-anime/internal/domain/errors"
+	apperrors "github.com/dst3v3n/api-anime/internal/domain/errors"
 	"github.com/spf13/viper"
 )
 
-var (
-	instance Config
-	once     sync.Once
-)
+func viperConfig() *viper.Viper {
+	v := viper.New()
+	v.SetConfigFile(".env")
+	v.SetConfigType("env")
 
-func InitConfig() error {
-	var initErr error
+	v.SetEnvPrefix("APIANIME")
 
-	once.Do(func() {
-		userConfigDir, err := os.UserConfigDir()
-		if err != nil {
-			initErr = domainErrors.E("config", "InitConfig", domainErrors.KindConfig, err)
-			return
-		}
+	bindKeys(v,
+		"APPNAME",
+		"LOGENV",
+		"CACHEHOST",
+		"CACHEPORT",
+		"CACHEUSERNAME",
+		"CACHEPASSWORD",
+		"CACHEPASSWORD_FILE",
+		"CACHEDB",
+		"CACHETTL",
+		"CACHEENABLED",
+		"JWTSECRET",
+		"JWTSECRET_FILE",
+	)
 
-		setConfigDefault()
-		viper.AddConfigPath(userConfigDir)
-		viper.SetConfigType("json")
-
-		cliConfigPath := filepath.Join(userConfigDir, ".configAnimeCli.json")
-
-		if _, err := os.Stat(cliConfigPath); err == nil {
-			viper.SetConfigName(".configAnimeCli")
-		} else {
-			viper.SetConfigName(".configApiAnime")
-		}
-
-		if err := viper.ReadInConfig(); err != nil {
-			var configFileNotFoundErr viper.ConfigFileNotFoundError
-			if errors.As(err, &configFileNotFoundErr) {
-				if err := viper.SafeWriteConfig(); err != nil {
-					initErr = domainErrors.E("config", "InitConfig", domainErrors.KindConfig, err)
-					return
-				}
-			} else {
-				initErr = domainErrors.E("config", "InitConfig", domainErrors.KindConfig, err)
-				return
-			}
-		}
-
-		if err := viper.Unmarshal(&instance); err != nil {
-			initErr = domainErrors.E("config", "InitConfig", domainErrors.KindConfig, err)
-			return
-		}
-	})
-
-	return initErr
+	return v
 }
 
-func getConfig() Config {
-	var cfg Config
-	_ = viper.Unmarshal(&cfg)
-	return cfg
+func getConfigEnv(v *viper.Viper) (config, error) {
+	var config config
+	if err := v.ReadInConfig(); err != nil {
+		var viperErrFileNotFound viper.ConfigFileNotFoundError
+		if !errors.As(err, &viperErrFileNotFound) && !os.IsNotExist(err) {
+			return config, apperrors.E("config", "getConfigEnv", apperrors.KindConfig, err)
+		}
+	}
+
+	if err := v.Unmarshal(&config); err != nil {
+		return config, apperrors.E("config", "getConfigEnv", apperrors.KindConfig, err)
+	}
+
+	return config, nil
 }
 
-func GetConfig() CacheConfig {
-	var cfg Config
-	_ = viper.Unmarshal(&cfg)
-	return cfg.CacheConfig
-}
-
-func ResetConfig() {
-	viper.Reset()
-}
-
-func SetConfigCache(data CacheConfig) error {
-	configResult := getConfig()
-	configResult.CacheConfig = data
-
-	bytes, err := json.Marshal(configResult)
+func readSecretFile(path string) (string, error) {
+	byteFile, err := os.ReadFile(path)
 	if err != nil {
-		return err
+		return "", apperrors.E("config", "readSecretFile", apperrors.KindConfig, err)
+	}
+	stringData := string(byteFile)
+	return strings.TrimSpace(stringData), nil
+}
+
+func resolveSecret(v *viper.Viper, key, fallBack string) (string, error) {
+	if keyPath := v.GetString(key + "_FILE"); keyPath != "" {
+		return readSecretFile(keyPath)
 	}
 
-	var miMapa map[string]any
-	if err := json.Unmarshal(bytes, &miMapa); err != nil {
-		return err
+	return fallBack, nil
+}
+
+func loadConfig() (*viper.Viper, config, error) {
+	v := viperConfig()
+	v.AutomaticEnv()
+
+	cfg, err := getConfigEnv(v)
+	if err != nil {
+		return nil, config{}, err
 	}
 
-	if err := viper.MergeConfigMap(miMapa); err != nil {
-		return err
+	password, err := resolveSecret(v, "CACHEPASSWORD", v.GetString("CACHEPASSWORD"))
+	if err != nil {
+		return nil, config{}, err
+	}
+	cfg.CachePassword = password
+
+	return v, cfg, nil
+}
+
+func getConfig() (config config, err error) {
+	v, config, err := loadConfig()
+	if err != nil {
+		return config, err
 	}
 
-	return viper.WriteConfig()
+	secret, err := resolveSecret(v, "JWTSECRET", v.GetString("JWTSECRET"))
+	if err != nil {
+		return config, err
+	}
+	if len(secret) < 32 {
+		return config, apperrors.E("config", "getConfig", apperrors.KindJWT, fmt.Errorf("JWT ausente o menor de 32 bytes (%d)", len(secret)))
+	}
+
+	config.JWTSecret = secret
+
+	return config, nil
+}
+
+func GoJWTSecret() (string, error) {
+	cfg, err := getConfig()
+	if err != nil {
+		return "", err
+	}
+
+	return cfg.JWTSecret, nil
+}
+
+func GoCacheConfig() (CacheConfig, error) {
+	_, cfg, err := loadConfig()
+	if err != nil {
+		return CacheConfig{}, err
+	}
+
+	if !cfg.CacheEnabled {
+		return CacheConfig{Enabled: false}, nil
+	}
+
+	if cfg.CacheHost == "" || cfg.CachePort <= 0 {
+		return CacheConfig{}, apperrors.E("config", "GoCacheConfig", apperrors.KindConfig,
+			fmt.Errorf("host o puerto de caché inválido: %q:%d", cfg.CacheHost, cfg.CachePort))
+	}
+
+	return CacheConfig{
+		Host:     cfg.CacheHost,
+		Port:     cfg.CachePort,
+		Username: cfg.CacheUsername,
+		Password: cfg.CachePassword,
+		DB:       cfg.CacheDB,
+		TTL:      cfg.CacheTTL,
+		Enabled:  true,
+	}, nil
 }

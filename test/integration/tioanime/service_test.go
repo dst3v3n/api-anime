@@ -4,10 +4,28 @@ import (
 	"context"
 	"testing"
 
+	"github.com/dst3v3n/api-anime/internal/adapters/storage"
+	"github.com/dst3v3n/api-anime/internal/config"
 	"github.com/dst3v3n/api-anime/internal/domain/services/tioanime"
 )
 
-var tioAnimeService, _ = tioanime.NewTioanimeService()
+var tioAnimeService = newTioanimeService()
+
+// newTioanimeService arma el servicio con la caché que indique la configuración
+// del entorno (Valkey si está habilitada, noop si no), igual que lo hacía antes.
+func newTioanimeService() *tioanime.TioanimeService {
+	cfg, err := config.GoCacheConfig()
+	if err != nil {
+		panic("config cache: " + err.Error())
+	}
+
+	store, err := storage.NewStorage(cfg)
+	if err != nil {
+		panic("storage: " + err.Error())
+	}
+
+	return tioanime.NewTioanimeService(store.Cache)
+}
 
 func TestServiceSearch(t *testing.T) {
 	testCases := []struct {

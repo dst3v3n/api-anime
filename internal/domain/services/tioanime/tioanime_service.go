@@ -4,9 +4,8 @@ import (
 	"context"
 
 	"github.com/dst3v3n/api-anime/internal/adapters/scrapers/tioanime"
-	"github.com/dst3v3n/api-anime/internal/config"
 	"github.com/dst3v3n/api-anime/internal/domain/dto"
-	"github.com/dst3v3n/api-anime/internal/domain/services/shared"
+	"github.com/dst3v3n/api-anime/internal/ports"
 )
 
 type TioanimeService struct {
@@ -15,33 +14,23 @@ type TioanimeService struct {
 	detail detailService
 }
 
-func NewTioanimeService() (*TioanimeService, error) {
+func NewTioanimeService(cache ports.CachePort) *TioanimeService {
 	scraper := tioanime.NewClient()
-	config := config.GetConfig()
-	enabled := config.CacheEnabled
-
-	c, err := shared.NewCache(config)
-	if err != nil {
-		return nil, err
-	}
 
 	return &TioanimeService{
 		search: searchService{
-			scraper:     scraper,
-			cache:       c,
-			enableCache: enabled,
+			scraper: scraper,
+			cache:   cache,
 		},
 		recent: recentService{
-			scraper:     scraper,
-			cache:       c,
-			enableCache: enabled,
+			scraper: scraper,
+			cache:   cache,
 		},
 		detail: detailService{
-			scraper:     scraper,
-			cache:       c,
-			enableCache: enabled,
+			scraper: scraper,
+			cache:   cache,
 		},
-	}, nil
+	}
 }
 
 func (a *TioanimeService) Search(ctx context.Context, anime string, page uint) (dto.Anime, error) {

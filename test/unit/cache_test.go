@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/dst3v3n/api-anime/internal/adapters/cache"
+	cache "github.com/dst3v3n/api-anime/internal/adapters/cache/valkey"
 	"github.com/dst3v3n/api-anime/internal/config"
 	"github.com/dst3v3n/api-anime/internal/domain/dto"
 	"github.com/dst3v3n/api-anime/internal/mocks"
@@ -52,13 +52,18 @@ func TestCacheSet(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			if err := config.InitConfig(); err != nil {
-				t.Errorf("Error en la inicialización de la configuración %v", err)
+			cfg, err := config.GoCacheConfig()
+			if err != nil {
+				t.Fatalf("Error config cache %v", err)
 			}
-			cfg := config.GetConfig()
-			initAddress := fmt.Sprintf("redis://%s:%d/%d", cfg.CacheHost, cfg.CachePort, cfg.CacheDB)
+			initAddress := fmt.Sprintf("redis://%s:%d/%d", cfg.Host, cfg.Port, cfg.DB)
 
-			client, err := valkey.NewClient(valkey.MustParseURL(initAddress))
+			client, err := valkey.NewClient(valkey.ClientOption{
+				InitAddress: []string{initAddress},
+				SelectDB:    cfg.DB,
+				Username:    cfg.Username,
+				Password:    cfg.Password,
+			})
 			if err != nil {
 				t.Fatalf("error initializing Valkey client: %v", err)
 			}
@@ -112,15 +117,20 @@ func TestCacheGet(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			if err := config.InitConfig(); err != nil {
-				t.Errorf("Error en la inicialización de la configuración %v", err)
+			cfg, err := config.GoCacheConfig()
+			if err != nil {
+				t.Fatalf("Error config cache %v", err)
 			}
-			cfg := config.GetConfig()
 			t.Log(cfg)
 
-			initAddress := fmt.Sprintf("redis://%s:%d/%d", cfg.CacheHost, cfg.CachePort, cfg.CacheDB)
-			t.Logf("initAdress %s", initAddress)
-			client, err := valkey.NewClient(valkey.MustParseURL(initAddress))
+			initAddress := fmt.Sprintf("redis://%s:%d/%d", cfg.Host, cfg.Port, cfg.DB)
+
+			client, err := valkey.NewClient(valkey.ClientOption{
+				InitAddress: []string{initAddress},
+				SelectDB:    cfg.DB,
+				Username:    cfg.Username,
+				Password:    cfg.Password,
+			})
 			if err != nil {
 				t.Fatalf("error initializing Valkey client: %v", err)
 			}

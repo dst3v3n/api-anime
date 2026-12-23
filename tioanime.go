@@ -3,7 +3,8 @@ package apianime
 import (
 	"context"
 
-	"github.com/dst3v3n/api-anime/config"
+	"github.com/dst3v3n/api-anime/internal/adapters/storage"
+	"github.com/dst3v3n/api-anime/internal/config"
 	apperrors "github.com/dst3v3n/api-anime/internal/domain/errors"
 	"github.com/dst3v3n/api-anime/internal/domain/services/tioanime"
 	"github.com/dst3v3n/api-anime/types"
@@ -13,21 +14,30 @@ const serviceName = "apianime"
 
 type Tioanime struct {
 	service *tioanime.TioanimeService
+	storage *storage.Storage
 }
 
 func NewTioanime() (*Tioanime, error) {
 	const op = "Tioanime"
 
-	if err := config.InitConfig(); err != nil {
-		return nil, apperrors.E(serviceName, op+" inicializar configuración", apperrors.KindConfig, err)
-	}
-
-	svc, err := tioanime.NewTioanimeService()
+	cfg, err := config.GoCacheConfig()
 	if err != nil {
-		return nil, apperrors.Wrap(serviceName, op+" inicializar servicio tioanime", err)
+		return nil, apperrors.Wrap(serviceName, op+" cargar configuración de caché", err)
 	}
 
-	return &Tioanime{service: svc}, nil
+	store, err := storage.NewStorage(cfg)
+	if err != nil {
+		return nil, apperrors.Wrap(serviceName, op+" inicializar almacenamiento", err)
+	}
+
+	return &Tioanime{
+		service: tioanime.NewTioanimeService(store.Cache),
+		storage: store,
+	}, nil
+}
+
+func (s *Tioanime) Close() {
+	s.storage.Close()
 }
 
 func (s *Tioanime) Search(ctx context.Context, anime string, page uint) (types.Anime, error) {

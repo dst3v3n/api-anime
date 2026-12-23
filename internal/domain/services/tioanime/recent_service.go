@@ -9,21 +9,20 @@ import (
 )
 
 type recentService struct {
-	scraper     ports.RecentScraperPort
-	cache       ports.CachePort
-	enableCache bool
+	scraper ports.RecentScraperPort
+	cache   ports.CachePort
 }
 
 func (r *recentService) RecentEpisode(ctx context.Context) ([]dto.RecentEpisode, error) {
 	cacheKey := "recent-episode"
-	return shared.Cached(ctx, r.cache, r.enableCache, cacheKey, func(ctx context.Context) ([]dto.RecentEpisode, error) {
+	return shared.Cached(ctx, r.cache, cacheKey, func(ctx context.Context) ([]dto.RecentEpisode, error) {
 		return r.scraper.RecentEpisode(ctx)
 	})
 }
 
 func (r *recentService) RecentAnime(ctx context.Context) (dto.Anime, error) {
 	cacheKey := "recent-anime"
-	return shared.Cached(ctx, r.cache, r.enableCache, cacheKey, func(ctx context.Context) (dto.Anime, error) {
+	return shared.Cached(ctx, r.cache, cacheKey, func(ctx context.Context) (dto.Anime, error) {
 		return r.scraper.RecentAnime(ctx)
 	})
 }

@@ -1,20 +1,17 @@
-package cache
+package valkey
 
 import (
 	"context"
-	"errors"
+	"fmt"
 	"time"
-
-	"github.com/valkey-io/valkey-go"
 
 	"github.com/dst3v3n/api-anime/internal/config"
 	apperrors "github.com/dst3v3n/api-anime/internal/domain/errors"
 	"github.com/dst3v3n/api-anime/internal/ports"
+	"github.com/valkey-io/valkey-go"
 )
 
 var _ ports.CachePort = (*Valkey)(nil)
-
-var ErrInvalidCacheValue = errors.New("cache: valor no serializable a JSON")
 
 const (
 	serviceName = "cache"
@@ -27,22 +24,45 @@ type Valkey struct {
 }
 
 func NewValkeyCache(client valkey.Client) ports.CachePort {
-	enviroment := config.GetConfig()
+	enviroment, err := config.GoCacheConfig()
+	if err != nil {
+		return nil
+	}
 	return &Valkey{
 		client: client,
 		config: enviroment,
 	}
 }
 
+func NewCacheClient(cfg config.CacheConfig) (valkey.Client, error) {
+	const op = "NewCache"
+
+	if !cfg.Enabled {
+		return nil, nil
+	}
+
+	addr := fmt.Sprintf("%s:%d", cfg.Host, cfg.Port)
+	client, err := valkey.NewClient(valkey.ClientOption{
+		InitAddress: []string{addr},
+		SelectDB:    cfg.DB,
+		Username:    cfg.Username,
+		Password:    cfg.Password,
+	})
+	if err != nil {
+		return nil, apperrors.E("shared", op+" conectar a valkey", apperrors.Classify(err), err)
+	}
+
+	return client, nil
+}
+
 func (v *Valkey) ttl() time.Duration {
-	ttl := time.Duration(v.config.CacheTTL) * time.Minute
+	ttl := time.Duration(v.config.TTL) * time.Minute
 	if ttl <= 0 {
 		return defaultTTL
 	}
 	return ttl
 }
 
-// fail reemplaza a fmt.Errorf: mismo contexto (op + clave), pero con Kind.
 func fail(op, key string, err error) error {
 	return apperrors.E(serviceName, op+" "+key, apperrors.Classify(err), err)
 }
@@ -54,7 +74,7 @@ func (v *Valkey) Get(ctx context.Context, key string, dest any) error {
 
 	if err := res.Error(); err != nil {
 		if valkey.IsValkeyNil(err) {
-			return ports.ErrCacheMiss
+			return apperrors.ErrCacheMiss
 		}
 		return fail(op, key, err)
 	}
@@ -122,11 +142,5 @@ func (v *Valkey) Delete(ctx context.Context, key string) error {
 }
 
 func (v *Valkey) Exists(ctx context.Context, key string) (bool, error) {
-	const op = "Valkey.Exists"
-
-	n, err := v.client.Do(ctx, v.client.B().Exists().Key(key).Build()).AsInt64()
-	if err != nil {
-		return false, fail(op, key, err)
-	}
-	return n > 0, nil
+	return v.client.Do(ctx, v.client.B().Exists().Key(key).Build()).AsBool()
 }

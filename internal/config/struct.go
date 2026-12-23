@@ -1,22 +1,34 @@
 package config
 
-type Config struct {
-	AppName     string      `mapstructure:"appname"`
-	CacheConfig CacheConfig `mapstructure:"cacheconfig"`
-	LogConfig   LogConfig   `mapstructure:"logconfig"`
+import "fmt"
+
+type config struct {
+	AppName       string `mapstructure:"APPNAME"`
+	LogEnv        string `mapstructure:"LOGENV"`
+	CacheHost     string `mapstructure:"CACHEHOST" json:"-"`
+	CachePort     int    `mapstructure:"CACHEPORT" json:"-"`
+	CacheUsername string `mapstructure:"CACHEUSERNAME" json:"-"`
+	CachePassword string `mapstructure:"CACHEPASSWORD" json:"-"`
+	CacheDB       int    `mapstructure:"CACHEDB" json:"-"`
+	CacheTTL      int    `mapstructure:"CACHETTL" json:"-"`
+	CacheEnabled  bool   `mapstructure:"CACHEENABLED" json:"-"`
+	JWTSecret     string `mapstructure:"JWTSECRET" json:"-"`
 }
 
 type CacheConfig struct {
-	CacheHost     string `mapstructure:"cachehost"`
-	CachePort     int    `mapstructure:"cacheport"`
-	CacheUsername string `mapstructure:"cacheusername"`
-	CachePassword string `mapstructure:"cachepassword"`
-	CacheDB       int    `mapstructure:"cachedb"`
-	CacheTTL      int    `mapstructure:"cachettl"`
-	CacheEnabled  bool   `mapstructure:"cacheenabled"`
+	Host     string
+	Port     int
+	Username string `json:"-"`
+	Password string `json:"-"`
+	DB       int
+	TTL      int
+	Enabled  bool
 }
 
-type LogConfig struct {
-	LogAppName string `mapstructure:"logappname"`
-	LogEnv     string `mapstructure:"logenv"`
+func (c CacheConfig) GoString() string {
+	return fmt.Sprintf("%s %d [REDACTED] [REDACTED] %d %d %t", c.Host, c.Port, c.DB, c.TTL, c.Enabled)
+}
+
+func (c CacheConfig) String() string {
+	return fmt.Sprintf("%s %d [REDACTED] [REDACTED] %d %d %t", c.Host, c.Port, c.DB, c.TTL, c.Enabled)
 }

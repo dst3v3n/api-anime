@@ -10,14 +10,13 @@ import (
 )
 
 type searchService struct {
-	scraper     ports.ScraperPort
-	cache       ports.CachePort
-	enableCache bool
+	scraper ports.ScraperPort
+	cache   ports.CachePort
 }
 
 func (s *searchService) Search(ctx context.Context, anime string, page uint) (dto.Anime, error) {
 	cacheKey := fmt.Sprintf("search-%s-%d", anime, page)
-	return shared.Cached(ctx, s.cache, s.enableCache, cacheKey, func(ctx context.Context) (dto.Anime, error) {
+	return shared.Cached(ctx, s.cache, cacheKey, func(ctx context.Context) (dto.Anime, error) {
 		return s.scraper.SearchAnime(ctx, anime, page)
 	})
 }
