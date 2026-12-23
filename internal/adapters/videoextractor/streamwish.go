@@ -18,93 +18,97 @@ import (
 
 type StreamWish struct{}
 
-func NewStreamWish() ports.VideoExtractor { return StreamWish{} }
+var _ ports.VideoExtractor = (*StreamWish)(nil)
 
-func (t StreamWish) ExtractVideoURL(ctx context.Context, embedURL string) ([]dto.VideoURL, error) {
+func NewStreamWish() ports.VideoExtractor {
+	return &StreamWish{}
+}
+
+type resultado struct {
+	urls []dto.VideoURL
+	err  error
+}
+
+func (t *StreamWish) ExtractVideoURL(ctx context.Context, embedURL string) ([]dto.VideoURL, error) {
 	archivos := []string{"master.m3u8", "master.txt"}
 
 	ctx, cancel := chromedp.NewContext(ctx)
+	defer cancel()
 	ctx, timeoutCancel := context.WithTimeout(ctx, 15*time.Second)
-	defer func() { timeoutCancel(); cancel() }()
+	defer timeoutCancel()
 
-	var finalVideoURLs []dto.VideoURL
-	var errFiltro error
+	// Suscribirse ANTES de navegar para no perder eventos.
+	responses := chromedp.Events(ctx, network.ResponseReceived)
 
-	encontrado := make(chan struct{})
+	resCh := make(chan resultado, 1) // una sola escritura, nunca bloquea
 
-	chromedp.ListenTarget(ctx, func(ev any) {
-		if e, ok := ev.(*network.EventResponseReceived); ok && e.Type == network.ResourceTypeXHR && ctx.Err() == nil {
-			if slices.Contains(archivos, path.Base(e.Response.URL)) {
-				go func(requestID network.RequestID, masterRequestURL string) {
-					var body []byte
-
-					err := chromedp.Run(ctx, chromedp.ActionFunc(func(ctx context.Context) error {
-						var errCDP error
-						body, errCDP = network.GetResponseBody(requestID).Do(ctx)
-						return errCDP
-					}))
-					if err != nil {
-						errFiltro = fmt.Errorf("error al leer el búfer de red de Chrome: %w", err)
-						close(encontrado)
-						return
-					}
-
-					scanner := bufio.NewScanner(bytes.NewReader(body))
-					var ultimaEtiquetaStream string
-
-					for scanner.Scan() {
-						line := strings.TrimSpace(scanner.Text())
-
-						if strings.HasPrefix(line, "#EXT-X-STREAM-INF:") {
-							ultimaEtiquetaStream = line
-							continue
-						}
-
-						if ultimaEtiquetaStream != "" && line != "" && !strings.HasPrefix(line, "#") {
-							if idx := strings.Index(ultimaEtiquetaStream, "RESOLUTION="); idx != -1 {
-								subStr := ultimaEtiquetaStream[idx+11:]
-								if comaIdx := strings.Index(subStr, ","); comaIdx != -1 {
-									subStr = subStr[:comaIdx]
-								}
-
-								partesResolucion := strings.Split(subStr, "x")
-
-								if len(partesResolucion) == 2 {
-									altoResolucion := partesResolucion[1]
-
-									var videoURL string
-									baseIdx := strings.LastIndex(masterRequestURL, "/")
-									if baseIdx != -1 {
-										baseURL := masterRequestURL[:baseIdx+1]
-										videoURL = baseURL + line
-									} else {
-										videoURL = line
-									}
-
-									finalVideoURLs = append(finalVideoURLs, dto.VideoURL{
-										URL:        videoURL,
-										Resolution: altoResolucion + "p",
-									})
-								}
-							}
-						}
-						ultimaEtiquetaStream = ""
-					}
-					close(encontrado)
-				}(e.RequestID, e.Response.URL)
+	go func() {
+		for ev, err := range responses {
+			if err != nil {
+				resCh <- resultado{err: err}
+				return
 			}
-		}
-	})
+			if ev.Type != network.ResourceTypeXHR ||
+				!slices.Contains(archivos, path.Base(ev.Response.URL)) {
+				continue
+			}
 
-	if err := chromedp.Run(ctx, chromedp.Navigate(embedURL)); err != nil {
+			res, err := chromedp.Call(ctx, network.GetResponseBody,
+				network.GetResponseBodyParams{RequestID: ev.RequestID})
+			if err != nil {
+				resCh <- resultado{err: fmt.Errorf("error al leer el búfer de red de Chrome: %w", err)}
+				return
+			}
+			resCh <- resultado{urls: parseMaster(res.Body, ev.Response.URL)}
+			return
+		}
+	}()
+
+	if err := chromedp.Do(ctx, chromedp.Navigate(embedURL)); err != nil {
 		return nil, fmt.Errorf("error al automatizar la navegación: %w", err)
 	}
 
 	select {
-	case <-encontrado:
-		if errFiltro != nil {
-			return nil, errFiltro
-		}
-		return finalVideoURLs, nil
+	case r := <-resCh:
+		return r.urls, r.err
+	case <-ctx.Done():
+		return nil, fmt.Errorf("no se encontró el master playlist: %w", ctx.Err())
 	}
+}
+
+func parseMaster(body []byte, masterURL string) []dto.VideoURL {
+	var urls []dto.VideoURL
+	var ultimaEtiquetaStream string
+
+	baseURL := ""
+	if i := strings.LastIndex(masterURL, "/"); i != -1 {
+		baseURL = masterURL[:i+1]
+	}
+
+	scanner := bufio.NewScanner(bytes.NewReader(body))
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+
+		if strings.HasPrefix(line, "#EXT-X-STREAM-INF:") {
+			ultimaEtiquetaStream = line
+			continue
+		}
+
+		if ultimaEtiquetaStream != "" && line != "" && !strings.HasPrefix(line, "#") {
+			if idx := strings.Index(ultimaEtiquetaStream, "RESOLUTION="); idx != -1 {
+				sub := ultimaEtiquetaStream[idx+len("RESOLUTION="):]
+				if c := strings.Index(sub, ","); c != -1 {
+					sub = sub[:c]
+				}
+				if partes := strings.Split(sub, "x"); len(partes) == 2 {
+					urls = append(urls, dto.VideoURL{
+						URL:        baseURL + line,
+						Resolution: partes[1] + "p",
+					})
+				}
+			}
+		}
+		ultimaEtiquetaStream = ""
+	}
+	return urls
 }

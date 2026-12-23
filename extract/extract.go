@@ -32,9 +32,11 @@ import (
 func ExtractURL(service string, ctx context.Context, url string) (urlResponse []dto.VideoURL, err error) {
 	switch service {
 	case "streamstape":
-		return videoextractor.NewSteamStape().ExtractVideoURL(ctx, url)
+		return videoextractor.NewStreamStape().ExtractVideoURL(ctx, url)
 	case "streamwish":
 		return videoextractor.NewStreamWish().ExtractVideoURL(ctx, url)
+	case "yourupload":
+		return videoextractor.NewYourUpload().ExtractVideoURL(ctx, url)
 	default:
 		return
 	}

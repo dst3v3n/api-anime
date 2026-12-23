@@ -9,25 +9,30 @@ import (
 	"github.com/dst3v3n/api-anime/internal/ports"
 )
 
+var _ ports.VideoExtractor = (*StreamStape)(nil)
+
 type StreamStape struct{}
 
-func NewSteamStape() ports.VideoExtractor {
-	return StreamStape{}
+func NewStreamStape() ports.VideoExtractor {
+	return &StreamStape{}
 }
 
-func (t StreamStape) ExtractVideoURL(ctx context.Context, embedURL string) ([]dto.VideoURL, error) {
+func (t *StreamStape) ExtractVideoURL(ctx context.Context, embedURL string) ([]dto.VideoURL, error) {
 	ctx, cancel := chromedp.NewContext(ctx)
 	defer cancel()
 
 	var videoSrc string
 
-	err := chromedp.Run(
-		ctx,
+	if err := chromedp.Do(ctx,
 		chromedp.Navigate(embedURL),
-		chromedp.WaitVisible(`video`, chromedp.ByQuery),
+		chromedp.WaitVisible(chromedp.CSS("video")),
 		chromedp.Sleep(20*time.Millisecond),
+	); err != nil {
+		return nil, err
+	}
 
-		chromedp.Evaluate(`document.querySelector('video').src`, &videoSrc),
+	videoSrc, err := chromedp.Run(ctx,
+		chromedp.Evaluate[string](`document.querySelector('video').src`),
 	)
 	if err != nil {
 		return nil, err
