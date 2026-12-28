@@ -30,6 +30,12 @@ func viperConfig() *viper.Viper {
 		"CACHEENABLED",
 		"JWTSECRET",
 		"JWTSECRET_FILE",
+		"DBHOST",
+		"DBPORT",
+		"DBDATABASE",
+		"DBUSER",
+		"DBPASSWORD",
+		"DBPASSWORD_FILE",
 	)
 
 	return v
@@ -77,11 +83,18 @@ func loadConfig() (*viper.Viper, config, error) {
 		return nil, config{}, err
 	}
 
-	password, err := resolveSecret(v, "CACHEPASSWORD", v.GetString("CACHEPASSWORD"))
+	passwordCache, err := resolveSecret(v, "CACHEPASSWORD", v.GetString("CACHEPASSWORD"))
 	if err != nil {
 		return nil, config{}, err
 	}
-	cfg.CachePassword = password
+	cfg.CachePassword = passwordCache
+
+	passwordDB, err := resolveSecret(v, "DBPASSWORD", v.GetString("DBPASSWORD"))
+	if err != nil {
+		return nil, config{}, err
+	}
+
+	cfg.DBPassword = passwordDB
 
 	return v, cfg, nil
 }
@@ -137,5 +150,20 @@ func GoCacheConfig() (CacheConfig, error) {
 		DB:       cfg.CacheDB,
 		TTL:      cfg.CacheTTL,
 		Enabled:  true,
+	}, nil
+}
+
+func GoDBConfig() (DBConfig, error) {
+	_, cfg, err := loadConfig()
+	if err != nil {
+		return DBConfig{}, err
+	}
+
+	return DBConfig{
+		Host:     cfg.DBHost,
+		Port:     cfg.DBPort,
+		Database: cfg.DBDatabase,
+		User:     cfg.DBUser,
+		Password: cfg.DBPassword,
 	}, nil
 }
