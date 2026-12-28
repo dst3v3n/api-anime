@@ -1,4 +1,4 @@
-package shared
+package scraperkit
 
 import (
 	"context"
@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"time"
 
-	apperrors "github.com/dst3v3n/api-anime/internal/domain/errors"
+	"github.com/dst3v3n/api-anime/internal/domain/apperrors"
 	"golang.org/x/time/rate"
 )
 

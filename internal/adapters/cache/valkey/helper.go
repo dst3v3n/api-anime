@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	apperrors "github.com/dst3v3n/api-anime/internal/domain/errors"
+	"github.com/dst3v3n/api-anime/internal/domain/apperrors"
 )
 
 func invalid(err error) error {

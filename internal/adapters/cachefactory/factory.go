@@ -1,10 +1,10 @@
-package storage
+package cachefactory
 
 import (
 	"github.com/dst3v3n/api-anime/internal/adapters/cache/memory"
 	"github.com/dst3v3n/api-anime/internal/adapters/cache/valkey"
 	"github.com/dst3v3n/api-anime/internal/config"
-	apperrors "github.com/dst3v3n/api-anime/internal/domain/errors"
+	"github.com/dst3v3n/api-anime/internal/domain/apperrors"
 	"github.com/dst3v3n/api-anime/internal/ports"
 )
 
@@ -25,7 +25,7 @@ func NewStorage(cfg config.CacheConfig) (*Storage, error) {
 
 	client, err := valkey.NewCacheClient(cfg)
 	if err != nil {
-		return nil, apperrors.E("shared", "NewStorage", apperrors.Classify(err), err)
+		return nil, apperrors.E("cachefactory", "NewStorage", apperrors.Classify(err), err)
 	}
 
 	return &Storage{

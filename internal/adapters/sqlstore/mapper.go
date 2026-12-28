@@ -1,7 +1,7 @@
 package sqlstore
 
 import (
-	"github.com/dst3v3n/api-anime/internal/adapters/sql/models"
+	"github.com/dst3v3n/api-anime/internal/adapters/sqlstore/models"
 	"github.com/dst3v3n/api-anime/internal/domain/dto"
 )
 

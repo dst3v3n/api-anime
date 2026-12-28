@@ -6,7 +6,7 @@ import (
 	"os"
 	"path/filepath"
 
-	apperrors "github.com/dst3v3n/api-anime/internal/domain/errors"
+	"github.com/dst3v3n/api-anime/internal/domain/apperrors"
 )
 
 func resolveDir() (string, error) {

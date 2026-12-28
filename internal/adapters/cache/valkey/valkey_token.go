@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/dst3v3n/api-anime/internal/config"
-	apperrors "github.com/dst3v3n/api-anime/internal/domain/errors"
+	"github.com/dst3v3n/api-anime/internal/domain/apperrors"
 	"github.com/dst3v3n/api-anime/internal/ports"
 	"github.com/valkey-io/valkey-go"
 )

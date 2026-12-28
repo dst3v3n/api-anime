@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/dst3v3n/api-anime/internal/adapters/scrapers/shared"
+	"github.com/dst3v3n/api-anime/internal/adapters/scrapers/scraperkit"
 	"github.com/dst3v3n/api-anime/internal/domain/dto"
 	"github.com/dst3v3n/api-anime/internal/ports"
 	"golang.org/x/time/rate"
@@ -20,19 +20,19 @@ var (
 const service = "tioanime"
 
 type Client struct {
-	url  shared.URL
-	base *shared.Client
+	url  scraperkit.URL
+	base *scraperkit.Client
 }
 
 func NewClient() *Client {
 	return &Client{
-		url: shared.URL{
+		url: scraperkit.URL{
 			BaseURL:      "https://tioanime.com",
 			SearchURL:    "https://tioanime.com/directorio",
 			AnimeInfoURL: "https://tioanime.com/anime",
 			EpisodeURL:   "https://tioanime.com/ver",
 		},
-		base: shared.NewClient(rate.Limit(3), 5, 30*time.Second),
+		base: scraperkit.NewClient(rate.Limit(3), 5, 30*time.Second),
 	}
 }
 
@@ -43,7 +43,7 @@ func (c *Client) SearchAnime(ctx context.Context, anime string, page uint) (dto.
 		"q": anime,
 		"p": strconv.Itoa(int(page)),
 	}
-	url := shared.BuildURL(c.url.SearchURL, params)
+	url := scraperkit.BuildURL(c.url.SearchURL, params)
 
 	resp, err := c.base.DoRequest(ctx, op, url, service)
 	if err != nil {

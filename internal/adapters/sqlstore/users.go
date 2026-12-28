@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 
-	"github.com/dst3v3n/api-anime/internal/adapters/sql/models"
+	"github.com/dst3v3n/api-anime/internal/adapters/sqlstore/models"
+	"github.com/dst3v3n/api-anime/internal/domain/apperrors"
 	"github.com/dst3v3n/api-anime/internal/domain/dto"
-	apperrors "github.com/dst3v3n/api-anime/internal/domain/errors"
 	"github.com/dst3v3n/api-anime/internal/ports"
 	"gorm.io/gorm"
 )

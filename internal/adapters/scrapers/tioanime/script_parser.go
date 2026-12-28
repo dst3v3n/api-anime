@@ -5,8 +5,8 @@ import (
 	"errors"
 	"regexp"
 
+	"github.com/dst3v3n/api-anime/internal/domain/apperrors"
 	"github.com/dst3v3n/api-anime/internal/domain/dto"
-	apperrors "github.com/dst3v3n/api-anime/internal/domain/errors"
 )
 
 var (

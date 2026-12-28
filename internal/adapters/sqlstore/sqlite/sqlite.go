@@ -3,9 +3,9 @@ package sqlite
 import (
 	"path/filepath"
 
-	sqlstore "github.com/dst3v3n/api-anime/internal/adapters/sql"
-	"github.com/dst3v3n/api-anime/internal/adapters/sql/models"
-	apperrors "github.com/dst3v3n/api-anime/internal/domain/errors"
+	"github.com/dst3v3n/api-anime/internal/adapters/sqlstore"
+	"github.com/dst3v3n/api-anime/internal/adapters/sqlstore/models"
+	"github.com/dst3v3n/api-anime/internal/domain/apperrors"
 	"github.com/dst3v3n/api-anime/internal/ports"
 	gsqlite "github.com/glebarez/sqlite"
 	"gorm.io/gorm"

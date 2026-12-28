@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/dst3v3n/api-anime/internal/domain/apperrors"
 	"github.com/dst3v3n/api-anime/internal/domain/dto"
-	apperrors "github.com/dst3v3n/api-anime/internal/domain/errors"
-	"github.com/dst3v3n/api-anime/internal/domain/services/shared"
+	"github.com/dst3v3n/api-anime/internal/domain/services/cacheaside"
 	"github.com/dst3v3n/api-anime/internal/ports"
 )
 
@@ -24,10 +24,10 @@ func (d *detailService) animeInfo(ctx context.Context, idAnime string) (dto.Anim
 		return dto.AnimeInfo{}, apperrors.E(serviceName, op, apperrors.KindInvalidInput, apperrors.ErrEmptyAnimeID)
 	}
 
-	id := shared.NormalizeID(idAnime)
+	id := cacheaside.NormalizeID(idAnime)
 	cacheKey := fmt.Sprintf("anime-info-%s", id)
 
-	info, err := shared.Cached(ctx, d.cache, cacheKey, func(ctx context.Context) (dto.AnimeInfo, error) {
+	info, err := cacheaside.Cached(ctx, d.cache, cacheKey, func(ctx context.Context) (dto.AnimeInfo, error) {
 		return d.scraper.AnimeInfo(ctx, id)
 	})
 	if err != nil {
@@ -46,10 +46,10 @@ func (d *detailService) episodeStreamingProvider(ctx context.Context, idAnime st
 		return dto.EpisodeStreamingProvider{}, apperrors.E(serviceName, op, apperrors.KindInvalidInput, apperrors.ErrInvalidEpisode)
 	}
 
-	id := shared.NormalizeID(idAnime)
+	id := cacheaside.NormalizeID(idAnime)
 	cacheKey := fmt.Sprintf("episode-streaming-%s-%d", id, episode)
 
-	res, err := shared.Cached(ctx, d.cache, cacheKey, func(ctx context.Context) (dto.EpisodeStreamingProvider, error) {
+	res, err := cacheaside.Cached(ctx, d.cache, cacheKey, func(ctx context.Context) (dto.EpisodeStreamingProvider, error) {
 		return d.scraper.EpisodeStreamingProvider(ctx, id, episode)
 	})
 	if err != nil {

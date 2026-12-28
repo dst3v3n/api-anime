@@ -3,9 +3,9 @@ package apianime
 import (
 	"context"
 
-	"github.com/dst3v3n/api-anime/internal/adapters/storage"
+	"github.com/dst3v3n/api-anime/internal/adapters/cachefactory"
 	"github.com/dst3v3n/api-anime/internal/config"
-	apperrors "github.com/dst3v3n/api-anime/internal/domain/errors"
+	"github.com/dst3v3n/api-anime/internal/domain/apperrors"
 	"github.com/dst3v3n/api-anime/internal/domain/services/tioanime"
 	"github.com/dst3v3n/api-anime/types"
 )
@@ -14,7 +14,7 @@ const serviceName = "apianime"
 
 type Tioanime struct {
 	service *tioanime.TioanimeService
-	storage *storage.Storage
+	storage *cachefactory.Storage
 }
 
 func NewTioanime() (*Tioanime, error) {
@@ -25,7 +25,7 @@ func NewTioanime() (*Tioanime, error) {
 		return nil, apperrors.Wrap(serviceName, op+" cargar configuración de caché", err)
 	}
 
-	store, err := storage.NewStorage(cfg)
+	store, err := cachefactory.NewStorage(cfg)
 	if err != nil {
 		return nil, apperrors.Wrap(serviceName, op+" inicializar almacenamiento", err)
 	}

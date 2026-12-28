@@ -1,11 +1,11 @@
-package shared
+package scraperkit
 
 import (
 	"context"
 	"errors"
 	"net/http"
 
-	apperrors "github.com/dst3v3n/api-anime/internal/domain/errors"
+	"github.com/dst3v3n/api-anime/internal/domain/apperrors"
 )
 
 func kindFromError(err error) apperrors.Kind {

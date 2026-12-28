@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/dst3v3n/api-anime/internal/adapters/storage"
+	"github.com/dst3v3n/api-anime/internal/adapters/cachefactory"
 	"github.com/dst3v3n/api-anime/internal/config"
 	"github.com/dst3v3n/api-anime/internal/domain/services/tioanime"
 )
@@ -19,7 +19,7 @@ func newTioanimeService() *tioanime.TioanimeService {
 		panic("config cache: " + err.Error())
 	}
 
-	store, err := storage.NewStorage(cfg)
+	store, err := cachefactory.NewStorage(cfg)
 	if err != nil {
 		panic("storage: " + err.Error())
 	}

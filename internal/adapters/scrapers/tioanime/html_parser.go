@@ -8,10 +8,10 @@ import (
 	"strings"
 
 	"github.com/PuerkitoBio/goquery"
-	"github.com/dst3v3n/api-anime/internal/adapters/scrapers/shared"
+	"github.com/dst3v3n/api-anime/internal/adapters/scrapers/scraperkit"
 	"github.com/dst3v3n/api-anime/internal/config"
+	"github.com/dst3v3n/api-anime/internal/domain/apperrors"
 	"github.com/dst3v3n/api-anime/internal/domain/dto"
-	apperrors "github.com/dst3v3n/api-anime/internal/domain/errors"
 )
 
 const (
@@ -50,7 +50,7 @@ func parserSearch(htmlElement io.Reader) (dto.Anime, error) {
 
 	doc.Find(selectorSearchArticle).Each(func(_ int, s *goquery.Selection) {
 		href, _ := s.Find(selectorLink).Attr("href")
-		id, err := shared.ExtractID(href)
+		id, err := scraperkit.ExtractID(href)
 		if err != nil {
 			log.Warn().Err(apperrors.E(service, op, apperrors.KindExternal, err)).
 				Str("href", href).Msg("ID no extraído, elemento omitido")
@@ -71,7 +71,7 @@ func parserSearch(htmlElement io.Reader) (dto.Anime, error) {
 
 	doc.Find(selectorPagination).Each(func(_ int, s *goquery.Selection) {
 		text := s.Find(selectorPaginationPenultimate).Text()
-		p, err := shared.ParseUint(text)
+		p, err := scraperkit.ParseUint(text)
 		if err != nil {
 			p = 1
 		}
@@ -128,7 +128,7 @@ func parserAnimeInfo(htmlElement io.Reader, idAnime string) (dto.AnimeInfo, erro
 		category := s.Find(selectorAnimeType).Text()
 		href, _ := s.Find(selectorRelatedLink).Attr("href")
 
-		id, err := shared.ExtractID(href)
+		id, err := scraperkit.ExtractID(href)
 		if err != nil {
 			log.Warn().Err(apperrors.E(service, op, apperrors.KindExternal, err)).
 				Str("href", href).Msg("ID no extraído, anime relacionado omitido")
@@ -225,7 +225,7 @@ func parserRecentEpisode(htmlElement io.Reader) ([]dto.RecentEpisode, error) {
 		href, _ := s.Find(selectorLink).Attr("href")
 		href = strings.TrimSpace(removeLast(href, fmt.Sprintf("-%s", episode)))
 
-		id, err := shared.ExtractID(href)
+		id, err := scraperkit.ExtractID(href)
 		if err != nil {
 			log.Warn().Err(apperrors.E(service, op, apperrors.KindExternal, err)).
 				Str("href", href).Msg("ID no extraído, elemento omitido")
@@ -233,7 +233,7 @@ func parserRecentEpisode(htmlElement io.Reader) ([]dto.RecentEpisode, error) {
 		}
 
 		img, _ := s.Find(selectorImg).Attr("src")
-		episodeUint, _ := shared.ParseUint(episode)
+		episodeUint, _ := scraperkit.ParseUint(episode)
 
 		animeRecent = append(animeRecent, dto.RecentEpisode{
 			ID:      id,

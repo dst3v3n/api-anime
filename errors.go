@@ -4,7 +4,7 @@
 package apianime
 
 import (
-	apperrors "github.com/dst3v3n/api-anime/internal/domain/errors"
+	"github.com/dst3v3n/api-anime/internal/domain/apperrors"
 )
 
 // Error es el error tipado de la librería: servicio, operación, categoría y causa.

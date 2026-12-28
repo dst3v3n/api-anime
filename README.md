@@ -441,7 +441,7 @@ El servicio de tokens (`internal/adapters/auth`) firma con HS256.
 
 ## Usuarios y base de datos
 
-La persistencia de usuarios (`internal/adapters/sql`) usa GORM e implementa el puerto `SQLPort`: crear, buscar, listar con paginación, borrar, comprobar la conexión y cerrar.
+La persistencia de usuarios (`internal/adapters/sqlstore`) usa GORM e implementa el puerto `SQLPort`: crear, buscar, listar con paginación, borrar, comprobar la conexión y cerrar.
 
 - Roles: `admin` y `standard`.
 - `username` y `email` son únicos.
@@ -614,16 +614,16 @@ internal/
   domain/
     dto/                     Estructuras de datos
     services/                Servicios de TioAnime y patrón cache-aside
-    errors/                  Errores normalizados (Kind), sentinelas y Wrap
+    apperrors/               Errores normalizados (Kind), sentinelas y Wrap
   ports/                     Contratos: CachePort, ScraperPort, SQLPort, Token, ...
   adapters/
     scrapers/tioanime/       Cliente y parsers de TioAnime
     cache/                   Valkey, no-op y tokens en memoria
-    storage/                 Elige el almacenamiento según la configuración
+    cachefactory/            Elige el almacenamiento según la configuración
     videoextractor/          Extractores de URLs de video
     auth/                    Tokens JWT
-    sql/                     Usuarios con GORM (sqlite/ y mysql/)
-    http/                    API HTTP (en construcción)
+    sqlstore/                Usuarios con GORM (sqlite/ y mysql/)
+    httpapi/                 API HTTP (en construcción)
   config/                    Carga de configuración
   mocks/                     Mocks de los puertos
 

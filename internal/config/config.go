@@ -6,7 +6,7 @@ import (
 	"os"
 	"strings"
 
-	apperrors "github.com/dst3v3n/api-anime/internal/domain/errors"
+	"github.com/dst3v3n/api-anime/internal/domain/apperrors"
 	"github.com/spf13/viper"
 )
 
