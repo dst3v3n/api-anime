@@ -12,6 +12,14 @@ var (
 	ErrTokenNotFound     = stderrors.New("token no encontrado")
 	ErrTokenReused       = stderrors.New("token de refresh ya utilizado")
 	ErrInvalidCacheValue = stderrors.New("cache: valor no serializable a JSON")
+
+	ErrInvalidPagination  = stderrors.New("paginación inválida")
+	ErrPageNotFound       = stderrors.New("la página no existe")
+	ErrUserNotFound       = stderrors.New("usuario no encontrado")
+	ErrUserExists         = stderrors.New("el usuario ya existe")
+	ErrAdminExists        = stderrors.New("ya existe un administrador")
+	ErrAdminProtected     = stderrors.New("el administrador no se puede eliminar")
+	ErrInvalidCredentials = stderrors.New("credenciales inválidas")
 )
 
 func Classify(err error) Kind {

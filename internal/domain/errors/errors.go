@@ -13,6 +13,9 @@ const (
 	KindCancel
 	KindJWT
 	KindExpiration
+	KindConflict
+	KindUnauthorized
+	KindForbidden
 )
 
 type Error struct {
@@ -42,6 +45,12 @@ func (k Kind) String() string {
 		return "JWT"
 	case KindExpiration:
 		return "expiration"
+	case KindConflict:
+		return "conflict"
+	case KindUnauthorized:
+		return "unauthorized"
+	case KindForbidden:
+		return "forbidden"
 	default:
 		return "unknown"
 	}
