@@ -1,6 +1,6 @@
 # Anime API
 
-Librería Go para obtener información de animes mediante scraping de TioAnime, con caché distribuido opcional sobre Valkey (tipo JSON nativo).
+Librería Go para obtener información de animes mediante scraping de TioAnime, con caché distribuido opcional sobre Valkey (tipo JSON nativo). El proyecto incorpora además las bases de una API propia: tokens JWT y persistencia de usuarios en SQLite o MySQL.
 
 > [!NOTE]
 > AnimeFlv fue eliminado. Las versiones anteriores de esta librería usaban AnimeFlv como fuente, pero ese servicio dejó de estar disponible, por lo que su soporte se retiró por completo. La fuente actual es TioAnime. La arquitectura permite añadir otras fuentes sin cambiar la API pública.
@@ -13,13 +13,17 @@ Librería Go para obtener información de animes mediante scraping de TioAnime, 
 2. [Instalación](#instalación)
 3. [Puesta en marcha](#puesta-en-marcha)
 4. [Uso](#uso)
-5. [Configuración](#configuración)
-6. [Caché con Valkey y JSON](#caché-con-valkey-y-json)
-7. [Cómo funciona](#cómo-funciona)
-8. [Pruebas](#pruebas)
-9. [Preguntas frecuentes](#preguntas-frecuentes)
-10. [Aviso legal](#aviso-legal)
-11. [Licencia y contribuciones](#licencia-y-contribuciones)
+5. [Extractores de video](#extractores-de-video)
+6. [Manejo de errores](#manejo-de-errores)
+7. [Configuración](#configuración)
+8. [Autenticación con JWT](#autenticación-con-jwt)
+9. [Usuarios y base de datos](#usuarios-y-base-de-datos)
+10. [Caché con Valkey y JSON](#caché-con-valkey-y-json)
+11. [Cómo funciona](#cómo-funciona)
+12. [Pruebas](#pruebas)
+13. [Preguntas frecuentes](#preguntas-frecuentes)
+14. [Aviso legal](#aviso-legal)
+15. [Licencia y contribuciones](#licencia-y-contribuciones)
 
 ---
 
@@ -32,6 +36,16 @@ La librería se inicializa con `apianime.NewTioanime()` y ofrece:
 - Servidores de reproducción disponibles por episodio.
 - Listados de animes y episodios recientes.
 - Caché opcional en Valkey que reduce una consulta de cientos de milisegundos a aproximadamente un milisegundo.
+- Extracción de enlaces de video de StreamTape, StreamWish y YourUpload.
+- Errores públicos comparables con `errors.Is`.
+
+En desarrollo, para la futura API:
+
+- Tokens JWT de acceso y de refresco, con rotación.
+- Usuarios con roles en SQLite o MySQL.
+
+> [!NOTE]
+> La autenticación y los usuarios viven en `internal/`: todavía no se pueden usar desde otros módulos y no hay API HTTP ni CLI que los exponga.
 
 Si el caché está deshabilitado o falla, la librería sigue funcionando consultando directamente la fuente.
 
@@ -43,8 +57,10 @@ Si el caché está deshabilitado o falla, la librería sigue funcionando consult
 
 | Componente | Versión | Obligatorio |
 |---|---|---|
-| Go | 1.25.3 o superior | Sí |
+| Go | 1.26.10 o superior | Sí |
 | Valkey con el módulo JSON | 8.x o superior | Solo si activas el caché |
+| Chrome o Chromium | Reciente | Solo para los extractores de video que automatizan el navegador |
+| MySQL o MariaDB | Con columnas generadas | Solo si usas MySQL para los usuarios |
 
 ### Instalar la librería
 
@@ -67,18 +83,12 @@ El caché guarda las respuestas con el tipo JSON nativo de Valkey, por lo que el
 docker run -d --name valkey -p 6379:6379 valkey/valkey-bundle
 ```
 
-3. Active el caché en el archivo de configuración (`~/.config/.configApiAnime.json`):
+3. Active el caché en el archivo `.env` del directorio desde el que se ejecuta la aplicación:
 
-```json
-{
-  "cacheconfig": {
-    "enablecache": true,
-    "cachehost": "localhost",
-    "cacheport": 6379,
-    "cachedb": 0,
-    "cachettl": 60
-  }
-}
+```dotenv
+CACHEENABLED=true
+CACHEHOST=localhost
+CACHEPORT=6379
 ```
 
 4. Cree el servicio y realice consultas como se describe en [Uso](#uso).
@@ -124,8 +134,8 @@ func main() {
 
 `NewTioanime()` realiza tres tareas:
 
-1. Carga la configuración desde el archivo `.configApiAnime.json` y lo crea con valores por defecto si no existe.
-2. Construye el caché: un adaptador Valkey si `enablecache` es `true`, o uno que no almacena nada si es `false`.
+1. Lee la configuración de las variables de entorno y del archivo `.env` (ver [Configuración](#configuración)).
+2. Construye el almacenamiento: Valkey si `CACHEENABLED` es `true`, o un caché que no guarda nada si es `false`.
 3. Crea el cliente de TioAnime con su límite de peticiones por segundo.
 
 Devuelve un error si la configuración no puede cargarse o si el caché está habilitado y no es posible conectar con Valkey. La inicialización debe hacerse una sola vez; el mismo `*Tioanime` se reutiliza en toda la aplicación.
@@ -297,94 +307,161 @@ Notas sobre los tipos:
 - `TotalPages` es `0` en los listados que no paginan, como `RecentAnime`.
 - Los tipos se serializan a JSON con nombres en minúscula y guion bajo (`id`, `title`, `total_pages`, `first_episode`), por lo que pueden usarse directamente en respuestas HTTP.
 
-### Manejo de errores
+---
 
-Todos los métodos devuelven errores normalizados: cada error indica el servicio, la operación y una categoría (`kind`) que clasifica la causa, y conserva el error original para inspeccionarlo con `errors.Is` y `errors.As`. El mensaje tiene el formato `operación: categoría: causa`, por ejemplo:
+## Extractores de video
+
+El paquete `extract` obtiene la URL directa de un video a partir del enlace de un servidor de reproducción.
+
+```go
+import "github.com/dst3v3n/api-anime/extract"
+
+urls, err := extract.ExtractURL("yourupload", ctx, enlace)
+```
+
+| Servicio | Valor de `service` |
+|---|---|
+| StreamTape | `streamstape` |
+| StreamWish | `streamwish` |
+| YourUpload | `yourupload` |
+
+> [!NOTE]
+> Un servicio no soportado devuelve una lista vacía y `nil` como error. Compruebe la longitud del resultado.
+
+---
+
+## Manejo de errores
+
+Los errores indican el servicio, la operación y una categoría (`Kind`), y conservan el error original para inspeccionarlo con `errors.Is` y `errors.As`. El mensaje tiene el formato `operación: categoría: causa`:
 
 ```
 detailService.animeInfo: invalid_input: anime id is empty
 ```
 
-| Categoría | Cuándo ocurre |
-|---|---|
-| `not_found` | El recurso no existe en la fuente |
-| `invalid_input` | Parámetros inválidos: identificador vacío o episodio igual a `0` |
-| `timeout` | El contexto superó su tiempo máximo (`context.DeadlineExceeded`) |
-| `cancel` | El contexto fue cancelado (`context.Canceled`) |
-| `rate_limited` | La fuente rechazó la petición por exceso de solicitudes |
-| `config` | La configuración no pudo cargarse o es inválida |
-| `external` | Fallo de red, de la fuente o del HTML recibido (cualquier error no clasificado) |
+Las categorías y los errores centinela se importan desde el paquete raíz:
 
 ```go
 resultado, err := svc.AnimeInfo(ctx, id)
 switch {
+case errors.Is(err, apianime.ErrEmptyAnimeID):
+ // identificador vacío
 case errors.Is(err, context.DeadlineExceeded):
  // la consulta tardó más que el tiempo máximo del contexto
-case errors.Is(err, context.Canceled):
- // el llamador canceló la consulta
+case apianime.Classify(err) == apianime.KindNotFound:
+ // el recurso no existe
 case err != nil:
- // cualquier otro error: validación, red o cambio en la fuente
+ // cualquier otro error
 }
 ```
 
-Los casos habituales son:
+| Categoría | Cuándo ocurre |
+|---|---|
+| `not_found` | El recurso no existe |
+| `invalid_input` | Parámetros inválidos |
+| `timeout` | El contexto superó su tiempo máximo |
+| `cancel` | El contexto fue cancelado |
+| `rate_limited` | La fuente rechazó la petición por exceso de solicitudes |
+| `config` | La configuración no pudo cargarse o es inválida |
+| `external` | Fallo de red, de la fuente o de la base de datos |
+| `JWT` | Token ausente, inválido o ya utilizado |
+| `conflict` | El registro ya existe |
+| `unauthorized` | Falta autenticación |
+| `forbidden` | La operación no está permitida |
 
-- Identificador vacío o episodio igual a `0`.
-- Identificador inexistente en el sitio.
-- Fallo de red o tiempo de espera agotado en el contexto.
-- Cambio en la estructura HTML del sitio, que impide interpretar la página.
+| Error | Significado |
+|---|---|
+| `ErrEmptyAnimeID`, `ErrInvalidEpisode` | Entrada inválida en el scraper |
+| `ErrCacheMiss`, `ErrInvalidCacheValue` | Caché |
+| `ErrTokenNotFound`, `ErrTokenReused` | Tokens |
+| `ErrUserNotFound`, `ErrUserExists` | Usuarios |
+| `ErrAdminExists`, `ErrAdminProtected` | Administrador único |
+| `ErrInvalidPagination`, `ErrPageNotFound` | Paginación de usuarios |
+| `ErrInvalidCredentials` | Reservado para el inicio de sesión |
 
 Un fallo del caché nunca llega al llamador: se registra una advertencia y la consulta continúa contra la fuente.
 
 > [!NOTE]
-> Los errores se envuelven una sola vez: si un error ya está normalizado, las capas superiores lo devuelven sin modificar su categoría. Los paquetes de errores son internos (`internal/`), por lo que desde fuera de la librería la categoría se lee en el mensaje y la causa se inspecciona con `errors.Is`/`errors.As` sobre los errores estándar (por ejemplo, los del paquete `context`).
+> Los errores se envuelven una sola vez: si un error ya está normalizado, las capas superiores lo devuelven sin modificar su categoría.
 
 ---
 
 ## Configuración
 
-La configuración se gestiona con Viper y se persiste en un archivo JSON dentro del directorio de configuración del usuario.
+La configuración se lee de variables de entorno y de un archivo `.env` en el directorio de ejecución. El archivo [.env.example](.env.example) sirve de plantilla.
 
-| Sistema | Ruta |
-|---|---|
-| Linux | `~/.config/.configApiAnime.json` |
-| macOS | `~/Library/Application Support/.configApiAnime.json` |
-| Windows | `%AppData%\.configApiAnime.json` |
+- En el entorno, las variables llevan el prefijo `APIANIME_` (por ejemplo, `APIANIME_CACHEHOST`).
+- En el archivo `.env`, van sin prefijo (`CACHEHOST`).
+- Las variables de entorno tienen prioridad sobre el archivo.
 
-Si el archivo no existe, la librería lo crea con valores por defecto la primera vez que se inicializa. Tenga en cuenta este efecto secundario si la usa en entornos con sistema de archivos de solo lectura.
+> [!NOTE]
+> El archivo `.env` está en `.gitignore`. No lo suba al repositorio.
 
-### Archivo de configuración
+### Variables
 
-```json
-{
-  "appname": "Api-Anime",
-  "cacheconfig": {
-    "cachedb": 0,
-    "cachehost": "localhost",
-    "cachepassword": "",
-    "cacheport": 6379,
-    "cachettl": 60,
-    "cacheusername": "",
-    "enablecache": false
-  },
-  "logconfig": {
-    "logappname": "Api-Anime",
-    "logenv": "development"
-  }
-}
-```
+| Variable | Descripción | Si no se define |
+|---|---|---|
+| `APPNAME` | Nombre de la aplicación en los registros | vacío |
+| `LOGENV` | Entorno de registro; `production` emite JSON | vacío |
+| `CACHEENABLED` | Activa el caché en Valkey | `false` |
+| `CACHEHOST` | Host de Valkey | obligatorio con caché |
+| `CACHEPORT` | Puerto de Valkey | obligatorio con caché |
+| `CACHEUSERNAME` | Usuario, si el servidor usa ACL | vacío |
+| `CACHEPASSWORD` | Contraseña de Valkey | vacío |
+| `CACHEDB` | Base de datos lógica | `0` |
+| `CACHETTL` | Vida de cada entrada, en minutos | `60` |
+| `JWTSECRET` | Secreto de firma, de 32 bytes como mínimo | obligatorio para los tokens |
+| `DBHOST` | Host de MySQL | obligatorio con MySQL |
+| `DBPORT` | Puerto de MySQL | obligatorio con MySQL |
+| `DBDATABASE` | Nombre de la base de datos | obligatorio con MySQL |
+| `DBUSER` | Usuario de MySQL | obligatorio con MySQL |
+| `DBPASSWORD` | Contraseña de MySQL | vacío |
 
-### Opciones de caché
+> [!NOTE]
+> `CACHEPASSWORD`, `DBPASSWORD` y `JWTSECRET` admiten la variante `_FILE` (por ejemplo, `DBPASSWORD_FILE`), que lee el valor desde un archivo. Es útil con los secretos de Docker o Podman y tiene prioridad sobre la variable directa.
 
-| Clave | Tipo | Valor por defecto | Descripción |
+---
+
+## Autenticación con JWT
+
+El servicio de tokens (`internal/adapters/auth`) firma con HS256.
+
+| Token | Duración | Uso |
+|---|---|---|
+| Acceso | 15 minutos | Autorizar peticiones |
+| Refresco | 24 horas | Obtener un par nuevo |
+
+- Cada refresco entrega un par nuevo y marca el anterior como usado.
+- Reutilizar un token de refresco devuelve `ErrTokenReused`.
+- El estado de los tokens se guarda en Valkey si el caché está activo, y en memoria si no.
+
+> [!NOTE]
+> Con el almacenamiento en memoria, los tokens de refresco dejan de ser válidos al reiniciar el proceso y no se comparten entre varias instancias.
+
+---
+
+## Usuarios y base de datos
+
+La persistencia de usuarios (`internal/adapters/sql`) usa GORM e implementa el puerto `SQLPort`: crear, buscar, listar con paginación, borrar, comprobar la conexión y cerrar.
+
+- Roles: `admin` y `standard`.
+- `username` y `email` son únicos.
+- Solo puede existir un administrador, y no se puede borrar.
+- El puerto guarda el hash de la contraseña que recibe; no cifra.
+
+| Adaptador | Constructor | Dónde guarda | Administrador único |
 |---|---|---|---|
-| `enablecache` | bool | `false` | Activa o desactiva el caché |
-| `cachehost` | string | `localhost` | Host del servidor Valkey |
-| `cacheport` | int | `6379` | Puerto del servidor |
-| `cachedb` | int | `0` | Base de datos lógica |
-| `cacheusername` | string | vacío | Usuario, si el servidor usa ACL |
-| `cachepassword` | string | vacío | Contraseña, si aplica |
-| `cachettl` | int | `60` | Tiempo de vida de cada entrada, en minutos |
+| SQLite | `sqlite.New()` | `database.db` en el directorio de configuración del usuario | Índice único parcial |
+| MySQL | `mysql.New()` | El servidor indicado por las variables `DB*` | Columna generada `admin_flag` con índice único |
+
+Ambos crean la tabla al arrancar. SQLite usa un driver en Go puro, por lo que no requiere CGO.
+
+La carpeta de SQLite es `.apianime`, o `.animecli` si ya existe.
+
+> [!NOTE]
+> El adaptador de MySQL se ha probado con MariaDB, no con MySQL.
+
+> [!NOTE]
+> Todavía no hay cifrado de contraseñas, inicio de sesión ni forma de crear el administrador desde fuera del código.
 
 ---
 
@@ -393,7 +470,7 @@ Si el archivo no existe, la librería lo crea con valores por defecto la primera
 El caché guarda cada respuesta como un documento JSON nativo de Valkey, usando los comandos `JSON.SET` y `JSON.GET`.
 
 > [!IMPORTANT]
-> Estos comandos no forman parte del Valkey estándar: los aporta el módulo `valkey-json`. Si el servidor no lo tiene cargado, el caché no funciona. Instale el módulo antes de activar `enablecache`.
+> Estos comandos no forman parte del Valkey estándar: los aporta el módulo `valkey-json`. Si el servidor no lo tiene cargado, el caché no funciona. Instale el módulo antes de activar `CACHEENABLED`.
 
 Si el caché está habilitado y el servidor no tiene el módulo, cada operación de caché falla con errores como:
 
@@ -407,7 +484,7 @@ La librería sigue respondiendo (consulta la fuente en cada llamada), pero el ca
 ### Cómo se almacena cada entrada
 
 1. La respuesta se serializa y se guarda con `JSON.SET <clave> $ <documento>`.
-2. El tiempo de vida se aplica con `EXPIRE <clave> <segundos>`, calculado a partir de `cachettl`.
+2. El tiempo de vida se aplica con `EXPIRE <clave> <segundos>`, calculado a partir de `CACHETTL`.
 3. Ambos comandos se envían dentro de una transacción `MULTI`/`EXEC`, de modo que la clave nunca queda guardada sin expiración.
 4. La lectura usa `JSON.GET <clave>` y deserializa el documento directamente sobre el tipo de respuesta.
 
@@ -493,7 +570,7 @@ valkey-cli JSON.GET recent-anime
 ```
 
 - `KEYS` debe listar las claves creadas.
-- `TTL` debe devolver un valor positivo cercano a `cachettl * 60`. Un `-1` indica una clave sin expiración.
+- `TTL` debe devolver un valor positivo cercano a `CACHETTL * 60`. Un `-1` indica una clave sin expiración.
 - `JSON.GET` debe devolver el documento almacenado.
 
 ### Rendimiento orientativo
@@ -517,7 +594,7 @@ El caché es una optimización y no una dependencia:
 
 ### Alternativa sin módulo JSON
 
-Si no desea instalar `valkey-json`, deje `enablecache` en `false`. La librería funciona igual, sin caché.
+Si no desea instalar `valkey-json`, deje `CACHEENABLED` en `false`. La librería funciona igual, sin caché.
 
 ---
 
@@ -526,27 +603,35 @@ Si no desea instalar `valkey-json`, deje `enablecache` en `false`. La librería 
 El proyecto sigue una arquitectura hexagonal (puertos y adaptadores):
 
 ```
-tioanime.go                  API pública (paquete apianime)
+tioanime.go                  API pública del scraper (paquete apianime)
+errors.go                    Errores públicos
 types/                       Alias públicos de los DTO
+extract/                     Extractores de video
+config/                      Configuración pública
+pkg/logger/                  Registro con Zerolog
 
 internal/
   domain/
-    dto/                     Estructuras de datos de respuesta
-    services/
-      shared/                Patrón cache-aside y utilidades
-      tioanime/              Servicios: búsqueda, detalle y recientes
+    dto/                     Estructuras de datos
+    services/                Servicios de TioAnime y patrón cache-aside
     errors/                  Errores normalizados (Kind), sentinelas y Wrap
-  ports/                     Contratos: CachePort, ScraperPort, ...
+  ports/                     Contratos: CachePort, ScraperPort, SQLPort, Token, ...
   adapters/
     scrapers/tioanime/       Cliente y parsers de TioAnime
-    cache/                   Adaptadores de caché (Valkey y no-op)
+    cache/                   Valkey, no-op y tokens en memoria
+    storage/                 Elige el almacenamiento según la configuración
     videoextractor/          Extractores de URLs de video
-  config/                    Carga de configuración y logging
-  mocks/                     Mocks de los puertos para las pruebas
+    auth/                    Tokens JWT
+    sql/                     Usuarios con GORM (sqlite/ y mysql/)
+    http/                    API HTTP (en construcción)
+  config/                    Carga de configuración
+  mocks/                     Mocks de los puertos
+
+documents/                   Diagramas de la base de datos
 
 test/
-  unit/                      Pruebas unitarias (caché, extractores, parsers)
-  integration/tioanime/      Pruebas de integración de servicio y API pública
+  unit/                      Pruebas unitarias
+  integration/tioanime/      Pruebas de integración
 ```
 
 ### Flujo de una consulta
@@ -561,7 +646,7 @@ test/
 ### Decisiones de diseño
 
 - **Puertos pequeños por capacidad.** Los servicios dependen de interfaces, no de implementaciones concretas. Esto permite probar con mocks y añadir nuevas fuentes sin modificar los servicios.
-- **Caché deshabilitado como implementación no-op.** Cuando `enablecache` es `false`, se inyecta un adaptador que siempre devuelve un fallo de caché y descarta las escrituras. Los servicios no necesitan comprobar nada.
+- **Caché deshabilitado como implementación no-op.** Cuando `CACHEENABLED` es `false`, se inyecta un adaptador que siempre devuelve un fallo de caché y descarta las escrituras. Los servicios no necesitan comprobar nada.
 - **Errores normalizados.** Un tipo de error propio (`Error`) con servicio, operación y categoría (`Kind`) reemplaza a los `fmt.Errorf` dispersos. `Wrap` clasifica el error original (contexto cancelado, tiempo agotado, fallo externo) y evita envolverlo dos veces, y los errores sentinela (`ErrEmptyAnimeID`, `ErrInvalidEpisode`) describen las validaciones de entrada.
 - **Fallo de caché diferenciado.** El puerto de caché expone `ErrCacheMiss` para distinguir una clave inexistente de un error real de Valkey.
 - **Rate limiting.** El cliente limita las peticiones a la fuente para no sobrecargarla.
@@ -589,13 +674,16 @@ go test ./... -v -run TestServiceSearch
 
 | Tipo | Ubicación | Qué cubre |
 |---|---|---|
-| Unitarias | `test/unit/` | Caché (`Set`/`Get`), extractores de video StreamStape y StreamWish, y parsers de búsqueda, detalle y servidores de reproducción |
+| Unitarias | `test/unit/` | Caché, almacén de tokens, extractores de video y parsers de TioAnime |
 | Integración | `test/integration/tioanime/` | Servicios y API pública (`Search`, `AnimeInfo`, `EpisodeStreamingProvider`, recientes y cancelación de contexto) |
 
 Los mocks de los puertos están en `internal/mocks/mocks_tioanime.go`.
 
 > [!NOTE]
-> Las pruebas de integración consultan el sitio real de TioAnime, por lo que requieren conexión a internet y pueden fallar si la estructura HTML cambia. Las que usan caché además necesitan un Valkey con el módulo JSON en ejecución.
+> Las pruebas de integración consultan el sitio real de TioAnime, por lo que requieren conexión a internet y pueden fallar si la estructura HTML cambia. Las de caché y tokens necesitan un Valkey con el módulo JSON en ejecución, y las de extractores necesitan Chrome o Chromium.
+
+> [!NOTE]
+> Los adaptadores de SQLite y MySQL todavía no tienen pruebas en el repositorio.
 
 ---
 
@@ -614,13 +702,13 @@ El servidor no tiene el módulo JSON cargado. Consulte la sección [Caché con V
 Fue eliminado de la librería porque el servicio dejó de estar disponible.
 
 **¿Los enlaces de reproducción caducan?**
-Algunos servidores emiten URLs temporales. Ajuste `cachettl` a un valor menor si necesita enlaces más frescos.
+Algunos servidores emiten URLs temporales. Ajuste `CACHETTL` a un valor menor si necesita enlaces más frescos.
 
 **¿Puedo usarla en producción?**
 El scraping depende de la estructura HTML del sitio de origen, que puede cambiar sin aviso. Monitorice los errores de las consultas y mantenga la librería actualizada.
 
-**¿Por qué se crea un archivo en mi directorio de configuración?**
-La inicialización genera `.configApiAnime.json` con valores por defecto si no existe. Es el mecanismo de persistencia de la configuración.
+**¿La librería crea archivos en mi equipo?**
+El scraper no. El adaptador SQLite crea su base de datos en el directorio de configuración del usuario.
 
 ---
 
