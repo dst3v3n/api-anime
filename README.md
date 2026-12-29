@@ -41,11 +41,11 @@ La librería se inicializa con `apianime.NewTioanime()` y ofrece:
 
 En desarrollo, para la futura API:
 
-- Tokens JWT de acceso y de refresco, con rotación.
-- Usuarios con roles en SQLite o MySQL.
+- Inicio de sesión, refresco y cierre de sesión con tokens JWT.
+- Usuarios con roles en SQLite, MySQL o una implementación propia.
 
 > [!NOTE]
-> La autenticación y los usuarios viven en `internal/`: todavía no se pueden usar desde otros módulos y no hay API HTTP ni CLI que los exponga.
+> La persistencia de usuarios ya se puede usar desde otros módulos. Los servicios de usuarios y de autenticación siguen en `internal/` y todavía no hay API HTTP ni CLI.
 
 Si el caché está deshabilitado o falla, la librería sigue funcionando consultando directamente la fuente.
 
@@ -363,9 +363,9 @@ case err != nil:
 | `rate_limited` | La fuente rechazó la petición por exceso de solicitudes |
 | `config` | La configuración no pudo cargarse o es inválida |
 | `external` | Fallo de red, de la fuente o de la base de datos |
-| `JWT` | Token ausente, inválido o ya utilizado |
+| `JWT` | Token ausente, inválido, expirado o ya utilizado |
 | `conflict` | El registro ya existe |
-| `unauthorized` | Falta autenticación |
+| `unauthorized` | Credenciales inválidas o sesión cerrada |
 | `forbidden` | La operación no está permitida |
 
 | Error | Significado |
@@ -373,10 +373,13 @@ case err != nil:
 | `ErrEmptyAnimeID`, `ErrInvalidEpisode` | Entrada inválida en el scraper |
 | `ErrCacheMiss`, `ErrInvalidCacheValue` | Caché |
 | `ErrTokenNotFound`, `ErrTokenReused` | Tokens |
+| `ErrSessionRevoked` | La sesión se cerró |
 | `ErrUserNotFound`, `ErrUserExists` | Usuarios |
 | `ErrAdminExists`, `ErrAdminProtected` | Administrador único |
 | `ErrInvalidPagination`, `ErrPageNotFound` | Paginación de usuarios |
-| `ErrInvalidCredentials` | Reservado para el inicio de sesión |
+| `ErrInvalidCredentials` | Correo o contraseña incorrectos, o el usuario del token ya no existe |
+| `ErrInvalidHash` | El hash de contraseña guardado está dañado |
+| `ErrPasswordTooShort`, `ErrPasswordTooLong`, `ErrInvalidEmail`, `ErrInvalidRole`, `ErrRequiredField`, `ErrFieldTooLong` | Creación de usuarios |
 
 Un fallo del caché nunca llega al llamador: se registra una advertencia y la consulta continúa contra la fuente.
 
@@ -423,7 +426,13 @@ La configuración se lee de variables de entorno y de un archivo `.env` en el di
 
 ## Autenticación con JWT
 
-El servicio de tokens (`internal/adapters/auth`) firma con HS256.
+El servicio de tokens (`internal/adapters/auth`) firma con HS256. El servicio de autenticación (`internal/domain/services/auth`) ofrece:
+
+| Operación | Recibe | Resultado |
+|---|---|---|
+| `Login` | Correo y contraseña | Token de acceso y de refresco |
+| `Refresh` | Token de refresco | Un par nuevo de la misma sesión, con el rol actual del usuario |
+| `Logout` | Token de acceso | Cierra la sesión |
 
 | Token | Duración | Uso |
 |---|---|---|
@@ -431,17 +440,20 @@ El servicio de tokens (`internal/adapters/auth`) firma con HS256.
 | Refresco | 24 horas | Obtener un par nuevo |
 
 - Cada refresco entrega un par nuevo y marca el anterior como usado.
-- Reutilizar un token de refresco devuelve `ErrTokenReused`.
-- El estado de los tokens se guarda en Valkey si el caché está activo, y en memoria si no.
+- Cada inicio de sesión tiene un identificador (`sid`) que comparten sus dos tokens y que se conserva al refrescar.
+- `Logout` revoca el `sid`, así que los tokens de acceso y de refresco de esa sesión dejan de servir de inmediato. Las demás sesiones del usuario siguen activas.
+- Reutilizar un token de refresco devuelve `ErrTokenReused` y cierra la sesión completa. Un cliente que envíe dos veces el mismo refresco, por un reintento o por peticiones simultáneas, también la pierde.
+- Verificar un token consulta si su sesión está cerrada. Si el almacén falla, el token se rechaza.
+- El estado de los tokens y las sesiones cerradas se guardan en Valkey si el caché está activo, y en memoria si no.
 
 > [!NOTE]
-> Con el almacenamiento en memoria, los tokens de refresco dejan de ser válidos al reiniciar el proceso y no se comparten entre varias instancias.
+> Con el almacenamiento en memoria, los tokens de refresco dejan de ser válidos al reiniciar el proceso y las sesiones cerradas se olvidan, de modo que un token de acceso revocado vuelve a servir hasta que expire (15 minutos como máximo). Tampoco se comparten entre varias instancias.
 
 ---
 
 ## Usuarios y base de datos
 
-La persistencia de usuarios (`internal/adapters/sqlstore`) usa GORM e implementa el puerto `SQLPort`: crear, buscar, listar con paginación, borrar, comprobar la conexión y cerrar.
+La persistencia de usuarios se define con la interfaz `apianime.UserStore`. Los adaptadores incluidos usan GORM. La interfaz permite crear, buscar por ID, nombre de usuario o correo, saber si existe un administrador, listar con paginación, borrar, comprobar la conexión y cerrar.
 
 - Roles: `admin` y `standard`.
 - `username` y `email` son únicos.
@@ -453,7 +465,30 @@ La persistencia de usuarios (`internal/adapters/sqlstore`) usa GORM e implementa
 | SQLite | `sqlite.New()` | `database.db` en el directorio de configuración del usuario | Índice único parcial |
 | MySQL | `mysql.New()` | El servidor indicado por las variables `DB*` | Columna generada `admin_flag` con índice único |
 
-Ambos crean la tabla al arrancar. SQLite usa un driver en Go puro, por lo que no requiere CGO.
+Los dos se importan por separado, así que solo se compila el driver que use:
+
+```go
+import "github.com/dst3v3n/api-anime/userstore/sqlite" // o .../userstore/mysql
+
+store, err := sqlite.New()
+if err != nil {
+ log.Fatal(err)
+}
+defer store.Close()
+```
+
+### Usar otra base de datos
+
+Implemente la interfaz `apianime.UserStore` con los tipos `apianime.User`, `apianime.NewUser` y `apianime.UserRecord`. Además de la unicidad y del administrador único, la implementación debe cumplir estas reglas. Los errores se crean con `apianime.E`.
+
+| Método | Regla |
+|---|---|
+| `CreateUser` | Guarda el `ID` y el `PasswordHash` recibidos y asigna `CreatedAt` y `UpdatedAt`. Un duplicado devuelve `ErrUserExists`, o `ErrAdminExists` si es un segundo administrador (`KindConflict`) |
+| `FindByID`, `FindByUsername`, `FindByEmail` | Si no existe, `ErrUserNotFound` (`KindNotFound`). El inicio de sesión y el refresco dependen de este error |
+| `ListUsers` | `limit` entre 1 y 100 y `offset` de 0 o más; si no, `ErrInvalidPagination` (`KindInvalidInput`). Un `offset` mayor que 0 que no tenga registros devuelve `ErrPageNotFound` (`KindNotFound`). Ordena por fecha de creación y devuelve el total de páginas |
+| `DeleteUser` | `ErrUserNotFound` si no existe; `ErrAdminProtected` (`KindForbidden`) si es el administrador |
+
+Ambos adaptadores incluidos crean la tabla al arrancar. SQLite usa un driver en Go puro, por lo que no requiere CGO.
 
 La carpeta de SQLite es `.apianime`, o `.animecli` si ya existe.
 
@@ -461,7 +496,7 @@ La carpeta de SQLite es `.apianime`, o `.animecli` si ya existe.
 > El adaptador de MySQL se ha probado con MariaDB, no con MySQL.
 
 > [!NOTE]
-> Todavía no hay cifrado de contraseñas, inicio de sesión ni forma de crear el administrador desde fuera del código.
+> Las contraseñas se guardan como hash argon2id, generado por el servicio de usuarios. Todavía no hay forma de crear el administrador desde fuera del código.
 
 ---
 
@@ -605,6 +640,8 @@ El proyecto sigue una arquitectura hexagonal (puertos y adaptadores):
 ```
 tioanime.go                  API pública del scraper (paquete apianime)
 errors.go                    Errores públicos
+users.go                     Contrato y tipos públicos de usuarios
+userstore/                   Adaptadores públicos de usuarios (sqlite/ y mysql/)
 types/                       Alias públicos de los DTO
 extract/                     Extractores de video
 config/                      Configuración pública
@@ -613,7 +650,7 @@ pkg/logger/                  Registro con Zerolog
 internal/
   domain/
     dto/                     Estructuras de datos
-    services/                Servicios de TioAnime y patrón cache-aside
+    services/                Servicios de TioAnime, usuarios, autenticación y cache-aside
     apperrors/               Errores normalizados (Kind), sentinelas y Wrap
   ports/                     Contratos: CachePort, ScraperPort, SQLPort, Token, ...
   adapters/
@@ -621,7 +658,7 @@ internal/
     cache/                   Valkey, no-op y tokens en memoria
     cachefactory/            Elige el almacenamiento según la configuración
     videoextractor/          Extractores de URLs de video
-    auth/                    Tokens JWT
+    auth/                    Tokens JWT y hash de contraseñas
     sqlstore/                Usuarios con GORM (sqlite/ y mysql/)
     httpapi/                 API HTTP (en construcción)
   config/                    Carga de configuración

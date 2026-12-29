@@ -36,8 +36,9 @@ var (
 	ErrCacheMiss         = apperrors.ErrCacheMiss
 	ErrInvalidCacheValue = apperrors.ErrInvalidCacheValue
 
-	ErrTokenNotFound = apperrors.ErrTokenNotFound
-	ErrTokenReused   = apperrors.ErrTokenReused
+	ErrTokenNotFound  = apperrors.ErrTokenNotFound
+	ErrTokenReused    = apperrors.ErrTokenReused
+	ErrSessionRevoked = apperrors.ErrSessionRevoked
 
 	ErrInvalidPagination  = apperrors.ErrInvalidPagination
 	ErrPageNotFound       = apperrors.ErrPageNotFound
@@ -46,6 +47,13 @@ var (
 	ErrAdminExists        = apperrors.ErrAdminExists
 	ErrAdminProtected     = apperrors.ErrAdminProtected
 	ErrInvalidCredentials = apperrors.ErrInvalidCredentials
+	ErrInvalidHash        = apperrors.ErrInvalidHash
+	ErrInvalidEmail       = apperrors.ErrInvalidEmail
+	ErrPasswordTooShort   = apperrors.ErrPasswordTooShort
+	ErrPasswordTooLong    = apperrors.ErrPasswordTooLong
+	ErrInvalidRole        = apperrors.ErrInvalidRole
+	ErrRequiredField      = apperrors.ErrRequiredField
+	ErrFieldTooLong       = apperrors.ErrFieldTooLong
 )
 
 // E crea un Error clasificado.

@@ -2,15 +2,19 @@ package auth
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/dst3v3n/api-anime/internal/domain/apperrors"
+	"github.com/dst3v3n/api-anime/internal/domain/dto"
 	"github.com/dst3v3n/api-anime/internal/ports"
+	"github.com/google/uuid"
 )
 
 const (
-	statusActive = "active"
-	statusUsed   = "used"
+	statusActive  = "active"
+	statusUsed    = "used"
+	statusRevoked = "revoked"
 )
 
 type JWTService struct {
@@ -23,24 +27,40 @@ func NewJWTService(store ports.StorageToken) ports.Token {
 
 func (s *JWTService) CreateToken(ctx context.Context, sub, rol string) (string, string, error) {
 	const op = "CreateToken"
+	sid := uuid.NewString()
 
-	resp, err := generateToken(sub, rol)
+	resp, err := generateToken(sub, rol, sid)
 	if err != nil {
 		return "", "", apperrors.Wrap("auth", op, err)
 	}
 
-	if err := s.store.SetToken(ctx, resp.jti, statusActive); err != nil {
+	if err := s.store.SetToken(ctx, resp.Jti, statusActive); err != nil {
 		return "", "", apperrors.Wrap("auth", op, err)
 	}
 
-	return resp.access, resp.refresh, nil
+	return resp.Access, resp.Refresh, nil
 }
 
-func (s *JWTService) VerifyToken(token, typeToken string) (any, error) {
-	return verifyToken(token, typeToken)
+func (s *JWTService) VerifyToken(ctx context.Context, token, typeToken string) (*dto.CustomClaims, error) {
+	const op = "VerifyToken"
+
+	claims, err := verifyToken(token, typeToken)
+	if err != nil {
+		return nil, apperrors.Wrap("auth", op, err)
+	}
+
+	_, err = s.store.GetToken(ctx, claims.Sid)
+	if err == nil {
+		return nil, apperrors.E("auth", op, apperrors.KindUnauthorized, apperrors.ErrSessionRevoked)
+	}
+	if !errors.Is(err, apperrors.ErrTokenNotFound) {
+		return nil, apperrors.Wrap("auth", op, err)
+	}
+
+	return claims, nil
 }
 
-func (s *JWTService) RefreshToken(ctx context.Context, token string) (string, string, error) {
+func (s *JWTService) RefreshToken(ctx context.Context, token, rol string) (string, string, error) {
 	const op = "RefreshToken"
 
 	claims, err := verifyToken(token, tokenTypeRefresh)
@@ -48,29 +68,30 @@ func (s *JWTService) RefreshToken(ctx context.Context, token string) (string, st
 		return "", "", err
 	}
 
-	status, err := s.store.GetToken(ctx, claims.ID)
+	status, err := s.store.UseToken(ctx, claims.ID)
 	if err != nil {
 		return "", "", apperrors.Wrap("auth", op, err)
 	}
 
 	if status != statusActive {
+		err = s.store.SetToken(ctx, claims.Sid, statusRevoked)
+		if err != nil {
+			return "", "", apperrors.Wrap("auth", op, err)
+		}
+
 		return "", "", apperrors.E("auth", op, apperrors.KindJWT, apperrors.ErrTokenReused)
 	}
 
-	resp, err := generateToken(claims.Subject, claims.Rol)
+	resp, err := generateToken(claims.Subject, rol, claims.Sid)
 	if err != nil {
 		return "", "", apperrors.Wrap("auth", op, err)
 	}
 
-	if err := s.store.SetToken(ctx, resp.jti, statusActive); err != nil {
+	if err := s.store.SetToken(ctx, resp.Jti, statusActive); err != nil {
 		return "", "", apperrors.Wrap("auth", op, err)
 	}
 
-	if err := s.store.UpdateToken(ctx, claims.ID, statusUsed); err != nil {
-		return "", "", apperrors.Wrap("auth", op, err)
-	}
-
-	return resp.access, resp.refresh, nil
+	return resp.Access, resp.Refresh, nil
 }
 
 func (s *JWTService) RemainingTTL(token string) (time.Duration, error) {
@@ -80,4 +101,19 @@ func (s *JWTService) RemainingTTL(token string) (time.Duration, error) {
 	}
 
 	return time.Until(claims.ExpiresAt.Time), nil
+}
+
+func (s *JWTService) RevokeSession(ctx context.Context, token string) error {
+	const op = "RevokeSession"
+	claims, err := verifyToken(token, tokenTypeAccess)
+	if err != nil {
+		return err
+	}
+
+	err = s.store.SetToken(ctx, claims.Sid, statusRevoked)
+	if err != nil {
+		return apperrors.Wrap("auth", op, err)
+	}
+
+	return nil
 }

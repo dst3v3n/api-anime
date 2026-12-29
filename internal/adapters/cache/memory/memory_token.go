@@ -124,3 +124,27 @@ func (m *MemoryToken) DeleteToken(ctx context.Context, key string) error {
 	delete(m.data, key)
 	return nil
 }
+
+func (m *MemoryToken) UseToken(ctx context.Context, key string) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	data, ok := m.data[key]
+	if ok && (data.expiration.IsZero() || time.Now().After(data.expiration)) {
+		delete(m.data, key)
+		ok = false
+	}
+	if !ok {
+		return "", apperrors.E("MemoryToken", "UseToken", apperrors.KindNotFound, apperrors.ErrTokenNotFound)
+	}
+
+	previous := data.status
+	data.status = "used"
+	m.data[key] = data
+
+	return previous, nil
+}

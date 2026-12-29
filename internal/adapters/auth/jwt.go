@@ -6,6 +6,7 @@ import (
 
 	"github.com/dst3v3n/api-anime/internal/config"
 	"github.com/dst3v3n/api-anime/internal/domain/apperrors"
+	"github.com/dst3v3n/api-anime/internal/domain/dto"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 )
@@ -18,20 +19,8 @@ const (
 	tokenTypeRefresh = "refresh"
 )
 
-type customClaims struct {
-	Rol  string `json:"rol"`
-	Type string `json:"type"`
-	jwt.RegisteredClaims
-}
-
-type responseToken struct {
-	access  string
-	refresh string
-	jti     string
-}
-
-func generateToken(sub, rol string) (responseToken, error) {
-	response := responseToken{}
+func generateToken(sub, rol, sid string) (dto.ResponseToken, error) {
+	response := dto.ResponseToken{}
 	secretKey, err := config.GoJWTSecret()
 	if err != nil {
 		return response, err
@@ -39,9 +28,10 @@ func generateToken(sub, rol string) (responseToken, error) {
 
 	// Access
 	now := time.Now()
-	claims := customClaims{
+	claims := dto.CustomClaims{
 		Rol:  rol,
 		Type: tokenTypeAccess,
+		Sid:  sid,
 		RegisteredClaims: jwt.RegisteredClaims{
 			Issuer:    issuer,
 			Subject:   sub,
@@ -52,7 +42,7 @@ func generateToken(sub, rol string) (responseToken, error) {
 	}
 
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-	response.access, err = token.SignedString([]byte(secretKey))
+	response.Access, err = token.SignedString([]byte(secretKey))
 	if err != nil {
 		return response, apperrors.E("auth", "generateToken", apperrors.KindJWT, err)
 	}
@@ -61,10 +51,10 @@ func generateToken(sub, rol string) (responseToken, error) {
 	claims.ExpiresAt = jwt.NewNumericDate(now.Add(24 * time.Hour))
 	claims.Type = tokenTypeRefresh
 	claims.ID = uuid.NewString()
-	response.jti = claims.ID
+	response.Jti = claims.ID
 
 	tokenRefresh := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-	response.refresh, err = tokenRefresh.SignedString([]byte(secretKey))
+	response.Refresh, err = tokenRefresh.SignedString([]byte(secretKey))
 	if err != nil {
 		return response, apperrors.E("auth", "generateToken", apperrors.KindJWT, err)
 	}
@@ -72,8 +62,8 @@ func generateToken(sub, rol string) (responseToken, error) {
 	return response, err
 }
 
-func verifyToken(tokenString, typeToken string) (*customClaims, error) {
-	claims := &customClaims{}
+func verifyToken(tokenString, typeToken string) (*dto.CustomClaims, error) {
+	claims := &dto.CustomClaims{}
 	if tokenString == "" {
 		return claims, apperrors.E("auth", "VerifyToken", apperrors.KindJWT, errors.New("no hay token"))
 	}

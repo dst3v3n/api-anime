@@ -15,4 +15,5 @@ type StorageToken interface {
 	SetToken(ctx context.Context, key string, value string) error
 	DeleteToken(ctx context.Context, key string) error
 	UpdateToken(ctx context.Context, key, value string) error
+	UseToken(ctx context.Context, key string) (string, error)
 }

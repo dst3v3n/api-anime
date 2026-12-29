@@ -38,3 +38,12 @@ type UserRecord struct {
 	User
 	PasswordHash string
 }
+
+type CreateUser struct {
+	Name     string
+	LastName string
+	Username string
+	Email    string
+	Role     Role
+	Password string
+}

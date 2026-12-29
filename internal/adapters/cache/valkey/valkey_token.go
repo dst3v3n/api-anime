@@ -57,3 +57,13 @@ func (vt *ValkeyToken) DeleteToken(ctx context.Context, key string) error {
 	cmd := vt.client.B().Del().Key(key).Build()
 	return vt.client.Do(ctx, cmd).Error()
 }
+
+func (vt *ValkeyToken) UseToken(ctx context.Context, key string) (string, error) {
+	cmd := vt.client.B().Set().Key(key).Value("used").Xx().Get().Keepttl().Build()
+	status, err := vt.client.Do(ctx, cmd).ToString()
+	if valkey.IsValkeyNil(err) {
+		return "", apperrors.E("ValkeyToken", "UseToken", apperrors.KindNotFound, apperrors.ErrTokenNotFound)
+	}
+
+	return status, err
+}

@@ -18,6 +18,10 @@ type UserStore struct {
 }
 
 func NewUserStore(db *gorm.DB) ports.SQLPort {
+	if !db.TranslateError {
+		db.TranslateError = true
+	}
+
 	return &UserStore{
 		db: db,
 	}
@@ -84,6 +88,21 @@ func (s *UserStore) FindByID(ctx context.Context, ID string) (dto.User, error) {
 	return toUser(userModel), nil
 }
 
+func (s *UserStore) FindByEmail(ctx context.Context, email string) (dto.UserRecord, error) {
+	const op = "FindByEmail"
+
+	userModel, err := gorm.G[models.User](s.db).Where("email = ?", email).First(ctx)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return dto.UserRecord{}, apperrors.E(serviceName, op, apperrors.KindNotFound, apperrors.ErrUserNotFound)
+	}
+
+	if err != nil {
+		return dto.UserRecord{}, apperrors.Wrap(serviceName, op, err)
+	}
+
+	return toRecord(userModel), nil
+}
+
 func (s *UserStore) AdminExists(ctx context.Context) (bool, error) {
 	count, err := gorm.G[models.User](s.db).Where("role = ?", string(dto.RoleAdmin)).Count(ctx, "id")
 	if err != nil {
@@ -93,7 +112,7 @@ func (s *UserStore) AdminExists(ctx context.Context) (bool, error) {
 	return count > 0, nil
 }
 
-func (s *UserStore) List(ctx context.Context, limit, offset int) ([]dto.User, uint, error) {
+func (s *UserStore) ListUsers(ctx context.Context, limit, offset int) ([]dto.User, uint, error) {
 	const op = "List"
 
 	if limit < 1 || limit > 100 || offset < 0 {
