@@ -377,9 +377,9 @@ case err != nil:
 | `ErrUserNotFound`, `ErrUserExists` | Usuarios |
 | `ErrAdminExists`, `ErrAdminProtected` | Administrador único |
 | `ErrInvalidPagination`, `ErrPageNotFound` | Paginación de usuarios |
-| `ErrInvalidCredentials` | Correo o contraseña incorrectos, o el usuario del token ya no existe |
+| `ErrInvalidCredentials` | Correo o contraseña incorrectos, contraseña actual equivocada, o el usuario del token ya no existe |
 | `ErrInvalidHash` | El hash de contraseña guardado está dañado |
-| `ErrPasswordTooShort`, `ErrPasswordTooLong`, `ErrInvalidEmail`, `ErrInvalidRole`, `ErrRequiredField`, `ErrFieldTooLong` | Creación de usuarios |
+| `ErrPasswordTooShort`, `ErrPasswordTooLong`, `ErrInvalidEmail`, `ErrInvalidRole`, `ErrRequiredField`, `ErrFieldTooLong` | Creación, actualización y cambio de contraseña de usuarios |
 
 Un fallo del caché nunca llega al llamador: se registra una advertencia y la consulta continúa contra la fuente.
 
@@ -453,7 +453,7 @@ El servicio de tokens (`internal/adapters/auth`) firma con HS256. El servicio de
 
 ## Usuarios y base de datos
 
-La persistencia de usuarios se define con la interfaz `apianime.UserStore`. Los adaptadores incluidos usan GORM. La interfaz permite crear, buscar por ID, nombre de usuario o correo, saber si existe un administrador, listar con paginación, borrar, comprobar la conexión y cerrar.
+La persistencia de usuarios se define con la interfaz `apianime.UserStore`. Los adaptadores incluidos usan GORM. La interfaz permite crear, buscar por ID, nombre de usuario o correo, saber si existe un administrador, listar con paginación, actualizar los datos y la contraseña, borrar, comprobar la conexión y cerrar.
 
 - Roles: `admin` y `standard`.
 - `username` y `email` son únicos.
@@ -477,6 +477,13 @@ if err != nil {
 defer store.Close()
 ```
 
+### Servicio de usuarios
+
+El servicio (`internal/domain/services/users`) crea usuarios y administradores, los lista y los borra. Además:
+
+- **Actualizar datos:** nombre, apellido y nombre de usuario, por separado o juntos. Los campos vacíos no cambian; el correo y el rol no se pueden modificar.
+- **Cambiar contraseña:** exige la contraseña actual; la nueva debe tener entre 8 y 128 caracteres. Las sesiones que ya estaban abiertas siguen activas.
+
 ### Usar otra base de datos
 
 Implemente la interfaz `apianime.UserStore` con los tipos `apianime.User`, `apianime.NewUser` y `apianime.UserRecord`. Además de la unicidad y del administrador único, la implementación debe cumplir estas reglas. Los errores se crean con `apianime.E`.
@@ -484,7 +491,9 @@ Implemente la interfaz `apianime.UserStore` con los tipos `apianime.User`, `apia
 | Método | Regla |
 |---|---|
 | `CreateUser` | Guarda el `ID` y el `PasswordHash` recibidos y asigna `CreatedAt` y `UpdatedAt`. Un duplicado devuelve `ErrUserExists`, o `ErrAdminExists` si es un segundo administrador (`KindConflict`) |
-| `FindByID`, `FindByUsername`, `FindByEmail` | Si no existe, `ErrUserNotFound` (`KindNotFound`). El inicio de sesión y el refresco dependen de este error |
+| `FindByID`, `FindRecordByID`, `FindByUsername`, `FindByEmail` | Si no existe, `ErrUserNotFound` (`KindNotFound`). El inicio de sesión y el refresco dependen de este error. `FindByID` no devuelve el hash; `FindRecordByID` y `FindByEmail` sí |
+| `UpdateUser` | Cambia solo `Name`, `LastName` y `Username`; un campo vacío se deja como está. Devuelve el usuario actualizado. Si no existe, `ErrUserNotFound`; si el `Username` ya está en uso, `ErrUserExists` (`KindConflict`) |
+| `UpdatePassword` | Recibe el hash, nunca la contraseña, y cambia solo el del usuario indicado. Si no existe, `ErrUserNotFound` |
 | `ListUsers` | `limit` entre 1 y 100 y `offset` de 0 o más; si no, `ErrInvalidPagination` (`KindInvalidInput`). Un `offset` mayor que 0 que no tenga registros devuelve `ErrPageNotFound` (`KindNotFound`). Ordena por fecha de creación y devuelve el total de páginas |
 | `DeleteUser` | `ErrUserNotFound` si no existe; `ErrAdminProtected` (`KindForbidden`) si es el administrador |
 

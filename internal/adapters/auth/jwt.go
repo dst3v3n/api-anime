@@ -23,7 +23,7 @@ func generateToken(sub, rol, sid string) (dto.ResponseToken, error) {
 	response := dto.ResponseToken{}
 	secretKey, err := config.GoJWTSecret()
 	if err != nil {
-		return response, err
+		return response, apperrors.Wrap("auth", "generateToken", err)
 	}
 
 	// Access
@@ -70,7 +70,7 @@ func verifyToken(tokenString, typeToken string) (*dto.CustomClaims, error) {
 
 	secretKey, err := config.GoJWTSecret()
 	if err != nil {
-		return claims, err
+		return claims, apperrors.Wrap("auth", "VerifyToken", err)
 	}
 
 	token, err := jwt.ParseWithClaims(tokenString, claims, func(token *jwt.Token) (interface{}, error) {

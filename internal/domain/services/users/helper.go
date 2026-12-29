@@ -33,7 +33,60 @@ func toNewUser(user dto.CreateUser, password, ID string) dto.NewUser {
 	}
 }
 
-func normalize(user dto.CreateUser) dto.CreateUser {
+func titleName(name string) string {
+	return cases.Title(language.Spanish).String(strings.Join(strings.Fields(name), " "))
+}
+
+func validateNames(name, lastName, username string, required bool) error {
+	fields := []struct {
+		name, value string
+		max         int
+	}{
+		{"name", name, maxNameLength},
+		{"lastName", lastName, maxNameLength},
+		{"username", username, maxUsernameLength},
+	}
+
+	for _, field := range fields {
+		if required && field.value == "" {
+			return fmt.Errorf("%w: %s", apperrors.ErrRequiredField, field.name)
+		}
+		if utf8.RuneCountInString(field.value) > field.max {
+			return fmt.Errorf("%w: %s", apperrors.ErrFieldTooLong, field.name)
+		}
+	}
+
+	return nil
+}
+
+func validatePassword(password string) error {
+	length := utf8.RuneCountInString(password)
+	if length < minPasswordLength {
+		return apperrors.ErrPasswordTooShort
+	}
+	if length > maxPasswordLength {
+		return apperrors.ErrPasswordTooLong
+	}
+
+	return nil
+}
+
+func validateFields(user dto.CreateUser) error {
+	if err := validateNames(user.Name, user.LastName, user.Username, true); err != nil {
+		return err
+	}
+
+	if !isValidEmail(user.Email) {
+		return apperrors.ErrInvalidEmail
+	}
+
+	if err := validatePassword(user.Password); err != nil {
+		return err
+	}
+	return nil
+}
+
+func normalizeCreate(user dto.CreateUser) dto.CreateUser {
 	user.Email = strings.ToLower(strings.TrimSpace(user.Email))
 	user.Username = strings.ToLower(strings.TrimSpace(user.Username))
 	user.Name = titleName(user.Name)
@@ -54,40 +107,10 @@ func isValidEmail(email string) bool {
 	return strings.Contains(strings.Trim(domain, "."), ".")
 }
 
-func titleName(name string) string {
-	return cases.Title(language.Spanish).String(strings.Join(strings.Fields(name), " "))
-}
+func normalizeUpdate(user dto.UpdateUser) dto.UpdateUser {
+	user.Username = strings.ToLower(strings.TrimSpace(user.Username))
+	user.Name = titleName(user.Name)
+	user.LastName = titleName(user.LastName)
 
-func validateFields(user dto.CreateUser) error {
-	fields := []struct {
-		name, value string
-		max         int
-	}{
-		{"name", user.Name, maxNameLength},
-		{"lastName", user.LastName, maxNameLength},
-		{"username", user.Username, maxUsernameLength},
-	}
-
-	for _, field := range fields {
-		if field.value == "" {
-			return fmt.Errorf("%w: %s", apperrors.ErrRequiredField, field.name)
-		}
-		if utf8.RuneCountInString(field.value) > field.max {
-			return fmt.Errorf("%w: %s", apperrors.ErrFieldTooLong, field.name)
-		}
-	}
-
-	if !isValidEmail(user.Email) {
-		return apperrors.ErrInvalidEmail
-	}
-
-	length := utf8.RuneCountInString(user.Password)
-	if length < minPasswordLength {
-		return apperrors.ErrPasswordTooShort
-	}
-	if length > maxPasswordLength {
-		return apperrors.ErrPasswordTooLong
-	}
-
-	return nil
+	return user
 }

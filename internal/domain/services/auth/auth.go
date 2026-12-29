@@ -48,19 +48,24 @@ func (a *AuthServices) Login(ctx context.Context, email, password string) (strin
 		return "", "", apperrors.E("auth", op, apperrors.KindUnauthorized, apperrors.ErrInvalidCredentials)
 	}
 	if err != nil {
-		return "", "", err
+		return "", "", apperrors.Wrap("auth", op, err)
 	}
 
 	isPassword, err := a.passHas.Verify(password, result.PasswordHash)
 	if err != nil {
-		return "", "", err
+		return "", "", apperrors.Wrap("auth", op, err)
 	}
 
 	if !isPassword {
 		return "", "", apperrors.E("auth", op, apperrors.KindUnauthorized, apperrors.ErrInvalidCredentials)
 	}
 
-	return a.token.CreateToken(ctx, result.ID, string(result.Role))
+	access, refresh, err := a.token.CreateToken(ctx, result.ID, string(result.Role))
+	if err != nil {
+		return "", "", apperrors.Wrap("auth", op, err)
+	}
+
+	return access, refresh, nil
 }
 
 func (a *AuthServices) Refresh(ctx context.Context, token string) (string, string, error) {
@@ -88,5 +93,5 @@ func (a *AuthServices) Refresh(ctx context.Context, token string) (string, strin
 }
 
 func (a *AuthServices) Logout(ctx context.Context, token string) error {
-	return a.token.RevokeSession(ctx, token)
+	return apperrors.Wrap("auth", "Logout", a.token.RevokeSession(ctx, token))
 }

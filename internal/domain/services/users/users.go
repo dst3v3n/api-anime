@@ -22,7 +22,7 @@ func NewUsersServices(sql ports.SQLPort, passHas ports.PasswordHasher) *UsersSer
 }
 
 func (u *UsersServices) create(ctx context.Context, op string, user dto.CreateUser) (dto.User, error) {
-	user = normalize(user)
+	user = normalizeCreate(user)
 
 	if err := validateFields(user); err != nil {
 		return dto.User{}, apperrors.E("users", op, apperrors.KindInvalidInput, err)
@@ -37,11 +37,16 @@ func (u *UsersServices) create(ctx context.Context, op string, user dto.CreateUs
 
 	passwordHash, err := u.passHas.Hash(user.Password)
 	if err != nil {
-		return dto.User{}, err
+		return dto.User{}, apperrors.Wrap("users", op, err)
 	}
 
 	newUser := toNewUser(user, passwordHash, uuidString)
-	return u.sql.CreateUser(ctx, newUser)
+	created, err := u.sql.CreateUser(ctx, newUser)
+	if err != nil {
+		return dto.User{}, apperrors.Wrap("users", op, err)
+	}
+
+	return created, nil
 }
 
 func (u *UsersServices) CreateUser(ctx context.Context, user dto.CreateUser) (dto.User, error) {
@@ -63,9 +68,64 @@ func (u *UsersServices) CreateAdmin(ctx context.Context, user dto.CreateUser) (d
 }
 
 func (u *UsersServices) ListUsers(ctx context.Context, limit, offset int) ([]dto.User, uint, error) {
-	return u.sql.ListUsers(ctx, limit, offset)
+	list, totalPages, err := u.sql.ListUsers(ctx, limit, offset)
+	if err != nil {
+		return nil, 0, apperrors.Wrap("users", "ListUsers", err)
+	}
+
+	return list, totalPages, nil
 }
 
 func (u *UsersServices) DeleteUser(ctx context.Context, ID string) error {
-	return u.sql.DeleteUser(ctx, ID)
+	return apperrors.Wrap("users", "DeleteUser", u.sql.DeleteUser(ctx, ID))
+}
+
+func (u *UsersServices) UpdateUser(ctx context.Context, user dto.UpdateUser) (dto.User, error) {
+	const op = "UpdateUser"
+	user = normalizeUpdate(user)
+
+	if user.ID == "" || user.Name == "" && user.LastName == "" && user.Username == "" {
+		return dto.User{}, apperrors.E("users", op, apperrors.KindInvalidInput, apperrors.ErrRequiredField)
+	}
+
+	if err := validateNames(user.Name, user.LastName, user.Username, false); err != nil {
+		return dto.User{}, apperrors.E("users", op, apperrors.KindInvalidInput, err)
+	}
+
+	result, err := u.sql.UpdateUser(ctx, user)
+	return result, apperrors.Wrap("users", op, err)
+}
+
+func (u *UsersServices) ChangePassword(ctx context.Context, ID, oldPassword, newPassword string) error {
+	const op = "ChangePassword"
+
+	if ID == "" {
+		return apperrors.E("users", op, apperrors.KindInvalidInput, apperrors.ErrRequiredField)
+	}
+
+	user, err := u.sql.FindRecordByID(ctx, ID)
+	if err != nil {
+		return apperrors.Wrap("users", op, err)
+	}
+
+	isPassword, err := u.passHas.Verify(oldPassword, user.PasswordHash)
+	if err != nil {
+		return apperrors.Wrap("users", op, err)
+	}
+
+	if !isPassword {
+		return apperrors.E("users", op, apperrors.KindUnauthorized, apperrors.ErrInvalidCredentials)
+	}
+
+	if err := validatePassword(newPassword); err != nil {
+		return apperrors.E("users", op, apperrors.KindInvalidInput, err)
+	}
+
+	passwordHash, err := u.passHas.Hash(newPassword)
+	if err != nil {
+		return apperrors.Wrap("users", op, err)
+	}
+
+	err = u.sql.UpdatePassword(ctx, ID, passwordHash)
+	return apperrors.Wrap("users", op, err)
 }

@@ -38,3 +38,11 @@ func toModel(user dto.NewUser) models.User {
 		UpdatedAt:    user.UpdatedAt,
 	}
 }
+
+func toModelUpdate(user dto.UpdateUser) models.User {
+	return models.User{
+		Name:     user.Name,
+		LastName: user.LastName,
+		Username: user.Username,
+	}
+}

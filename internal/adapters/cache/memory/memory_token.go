@@ -89,30 +89,6 @@ func (m *MemoryToken) SetToken(ctx context.Context, key, value string) error {
 	return nil
 }
 
-func (m *MemoryToken) UpdateToken(ctx context.Context, key, value string) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-
-	m.mu.Lock()
-	defer m.mu.Unlock()
-
-	data, ok := m.data[key]
-	if ok && (data.expiration.IsZero() || time.Now().After(data.expiration)) {
-		delete(m.data, key)
-		ok = false
-	}
-	if !ok {
-		return apperrors.E("MemoryToken", "UpdateToken", apperrors.KindNotFound, apperrors.ErrTokenNotFound)
-	}
-
-	m.data[key] = keyValue{
-		expiration: data.expiration,
-		status:     value,
-	}
-	return nil
-}
-
 func (m *MemoryToken) DeleteToken(ctx context.Context, key string) error {
 	if err := ctx.Err(); err != nil {
 		return err

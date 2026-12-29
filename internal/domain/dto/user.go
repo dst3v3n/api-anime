@@ -47,3 +47,11 @@ type CreateUser struct {
 	Role     Role
 	Password string
 }
+
+type UpdateUser struct {
+	ID       string
+	Name     string
+	LastName string
+	Username string
+	Email    string
+}

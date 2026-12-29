@@ -44,15 +44,6 @@ func (vt *ValkeyToken) SetToken(ctx context.Context, key string, value string) e
 	return vt.client.Do(ctx, cmd).Error()
 }
 
-func (vt *ValkeyToken) UpdateToken(ctx context.Context, key string, value string) error {
-	cmd := vt.client.B().Set().Key(key).Value(value).Xx().Keepttl().Build()
-	err := vt.client.Do(ctx, cmd).Error()
-	if valkey.IsValkeyNil(err) {
-		return apperrors.E("ValkeyToken", "UpdateToken", apperrors.KindNotFound, apperrors.ErrTokenNotFound)
-	}
-	return err
-}
-
 func (vt *ValkeyToken) DeleteToken(ctx context.Context, key string) error {
 	cmd := vt.client.B().Del().Key(key).Build()
 	return vt.client.Do(ctx, cmd).Error()

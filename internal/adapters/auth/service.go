@@ -65,7 +65,7 @@ func (s *JWTService) RefreshToken(ctx context.Context, token, rol string) (strin
 
 	claims, err := verifyToken(token, tokenTypeRefresh)
 	if err != nil {
-		return "", "", err
+		return "", "", apperrors.Wrap("auth", op, err)
 	}
 
 	status, err := s.store.UseToken(ctx, claims.ID)
@@ -97,7 +97,7 @@ func (s *JWTService) RefreshToken(ctx context.Context, token, rol string) (strin
 func (s *JWTService) RemainingTTL(token string) (time.Duration, error) {
 	claims, err := verifyToken(token, tokenTypeAccess)
 	if err != nil {
-		return 0, err
+		return 0, apperrors.Wrap("auth", "RemainingTTL", err)
 	}
 
 	return time.Until(claims.ExpiresAt.Time), nil
@@ -107,7 +107,7 @@ func (s *JWTService) RevokeSession(ctx context.Context, token string) error {
 	const op = "RevokeSession"
 	claims, err := verifyToken(token, tokenTypeAccess)
 	if err != nil {
-		return err
+		return apperrors.Wrap("auth", op, err)
 	}
 
 	err = s.store.SetToken(ctx, claims.Sid, statusRevoked)

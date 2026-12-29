@@ -39,7 +39,7 @@ func (s *UserStore) CreateUser(ctx context.Context, user dto.NewUser) (dto.User,
 		if user.Role == dto.RoleAdmin {
 			exists, existsErr := s.AdminExists(ctx)
 			if existsErr != nil {
-				return dto.User{}, existsErr
+				return dto.User{}, apperrors.Wrap(serviceName, op, existsErr)
 			}
 			if exists {
 				cause = apperrors.ErrAdminExists
@@ -103,6 +103,21 @@ func (s *UserStore) FindByEmail(ctx context.Context, email string) (dto.UserReco
 	return toRecord(userModel), nil
 }
 
+func (s *UserStore) FindRecordByID(ctx context.Context, ID string) (dto.UserRecord, error) {
+	const op = "FindRecordByID"
+
+	userModel, err := gorm.G[models.User](s.db).Where("id = ?", ID).First(ctx)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return dto.UserRecord{}, apperrors.E(serviceName, op, apperrors.KindNotFound, apperrors.ErrUserNotFound)
+	}
+
+	if err != nil {
+		return dto.UserRecord{}, apperrors.Wrap(serviceName, op, err)
+	}
+
+	return toRecord(userModel), nil
+}
+
 func (s *UserStore) AdminExists(ctx context.Context) (bool, error) {
 	count, err := gorm.G[models.User](s.db).Where("role = ?", string(dto.RoleAdmin)).Count(ctx, "id")
 	if err != nil {
@@ -143,6 +158,39 @@ func (s *UserStore) ListUsers(ctx context.Context, limit, offset int) ([]dto.Use
 	return users, uint(totalPages), nil
 }
 
+func (s *UserStore) UpdateUser(ctx context.Context, user dto.UpdateUser) (dto.User, error) {
+	const op = "UpdateUser"
+	update := toModelUpdate(user)
+
+	_, err := gorm.G[models.User](s.db).Where("id = ?", user.ID).Updates(ctx, update)
+
+	if errors.Is(err, gorm.ErrDuplicatedKey) {
+		cause := apperrors.ErrUserExists
+		return dto.User{}, apperrors.E(serviceName, op, apperrors.KindConflict, cause)
+	}
+
+	if err != nil {
+		return dto.User{}, apperrors.Wrap(serviceName, op, err)
+	}
+
+	return s.FindByID(ctx, user.ID)
+}
+
+func (s *UserStore) UpdatePassword(ctx context.Context, ID, passwordHash string) error {
+	const op = "UpdatePassword"
+
+	rows, err := gorm.G[models.User](s.db).Where("id = ?", ID).Update(ctx, "password_hash", passwordHash)
+	if err != nil {
+		return apperrors.Wrap(serviceName, op, err)
+	}
+
+	if rows == 0 {
+		return apperrors.E(serviceName, op, apperrors.KindNotFound, apperrors.ErrUserNotFound)
+	}
+
+	return nil
+}
+
 func (s *UserStore) DeleteUser(ctx context.Context, ID string) error {
 	const op = "DeleteUser"
 
@@ -153,7 +201,7 @@ func (s *UserStore) DeleteUser(ctx context.Context, ID string) error {
 
 	if rows == 0 {
 		if _, err := s.FindByID(ctx, ID); err != nil {
-			return err
+			return apperrors.Wrap(serviceName, op, err)
 		}
 
 		return apperrors.E(serviceName, op, apperrors.KindForbidden, apperrors.ErrAdminProtected)
