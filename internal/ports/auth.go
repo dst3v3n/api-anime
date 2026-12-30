@@ -13,4 +13,5 @@ type Token interface {
 	RefreshToken(ctx context.Context, token, rol string) (string, string, error)
 	RemainingTTL(token string) (time.Duration, error)
 	RevokeSession(ctx context.Context, token string) error
+	RevokeUserSession(ctx context.Context, ID string) error
 }

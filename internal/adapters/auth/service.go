@@ -3,6 +3,8 @@ package auth
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/dst3v3n/api-anime/internal/domain/apperrors"
@@ -53,8 +55,30 @@ func (s *JWTService) VerifyToken(ctx context.Context, token, typeToken string) (
 	if err == nil {
 		return nil, apperrors.E("auth", op, apperrors.KindUnauthorized, apperrors.ErrSessionRevoked)
 	}
+
 	if !errors.Is(err, apperrors.ErrTokenNotFound) {
 		return nil, apperrors.Wrap("auth", op, err)
+	}
+
+	key := fmt.Sprintf("user:%s", claims.Subject)
+	date, err := s.store.GetToken(ctx, key)
+	if errors.Is(err, apperrors.ErrTokenNotFound) {
+		return claims, nil
+	}
+
+	if err != nil {
+		return nil, apperrors.Wrap("auth", op, err)
+	}
+
+	dateInt, err := strconv.ParseInt(date, 10, 64)
+	if err != nil {
+		return nil, apperrors.Wrap("auth", op, err)
+	}
+
+	tm := time.Unix(dateInt, 0)
+
+	if tm.After(claims.IssuedAt.Time) || tm.Equal(claims.IssuedAt.Time) {
+		return nil, apperrors.E("auth", op, apperrors.KindUnauthorized, apperrors.ErrSessionRevoked)
 	}
 
 	return claims, nil
@@ -111,6 +135,20 @@ func (s *JWTService) RevokeSession(ctx context.Context, token string) error {
 	}
 
 	err = s.store.SetToken(ctx, claims.Sid, statusRevoked)
+	if err != nil {
+		return apperrors.Wrap("auth", op, err)
+	}
+
+	return nil
+}
+
+func (s *JWTService) RevokeUserSession(ctx context.Context, ID string) error {
+	const op = "RevokeUserSession"
+
+	key := fmt.Sprintf("user:%s", ID)
+	now := time.Now().Unix()
+
+	err := s.store.SetToken(ctx, key, strconv.FormatInt(now, 10))
 	if err != nil {
 		return apperrors.Wrap("auth", op, err)
 	}

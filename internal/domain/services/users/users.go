@@ -12,12 +12,14 @@ import (
 type UsersServices struct {
 	sql     ports.SQLPort
 	passHas ports.PasswordHasher
+	auth    ports.Token
 }
 
-func NewUsersServices(sql ports.SQLPort, passHas ports.PasswordHasher) *UsersServices {
+func NewUsersServices(sql ports.SQLPort, passHas ports.PasswordHasher, auth ports.Token) *UsersServices {
 	return &UsersServices{
 		sql:     sql,
 		passHas: passHas,
+		auth:    auth,
 	}
 }
 
@@ -77,7 +79,10 @@ func (u *UsersServices) ListUsers(ctx context.Context, limit, offset int) ([]dto
 }
 
 func (u *UsersServices) DeleteUser(ctx context.Context, ID string) error {
-	return apperrors.Wrap("users", "DeleteUser", u.sql.DeleteUser(ctx, ID))
+	if err := u.sql.DeleteUser(ctx, ID); err != nil {
+		return apperrors.Wrap("users", "DeleteUser", err)
+	}
+	return apperrors.Wrap("users", "DeleteUser", u.auth.RevokeUserSession(ctx, ID))
 }
 
 func (u *UsersServices) UpdateUser(ctx context.Context, user dto.UpdateUser) (dto.User, error) {
@@ -127,5 +132,10 @@ func (u *UsersServices) ChangePassword(ctx context.Context, ID, oldPassword, new
 	}
 
 	err = u.sql.UpdatePassword(ctx, ID, passwordHash)
+	if err != nil {
+		return apperrors.Wrap("users", op, err)
+	}
+
+	err = u.auth.RevokeUserSession(ctx, ID)
 	return apperrors.Wrap("users", op, err)
 }

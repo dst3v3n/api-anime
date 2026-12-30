@@ -10,7 +10,7 @@ import (
 )
 
 type keyValue struct {
-	status     string
+	value      string
 	expiration time.Time
 }
 
@@ -64,7 +64,7 @@ func (m *MemoryToken) GetToken(ctx context.Context, key string) (string, error) 
 		return "", apperrors.E("MemoryToken", "GetToken", apperrors.KindNotFound, apperrors.ErrTokenNotFound)
 	}
 
-	return data.status, nil
+	return data.value, nil
 }
 
 func (m *MemoryToken) SetToken(ctx context.Context, key, value string) error {
@@ -75,15 +75,11 @@ func (m *MemoryToken) SetToken(ctx context.Context, key, value string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	_, ok := m.data[key]
-	if ok {
-		return nil
-	}
-
 	expiration := time.Now().Add(24 * time.Hour)
+
 	m.data[key] = keyValue{
 		expiration: expiration,
-		status:     value,
+		value:      value,
 	}
 
 	return nil
@@ -118,8 +114,8 @@ func (m *MemoryToken) UseToken(ctx context.Context, key string) (string, error) 
 		return "", apperrors.E("MemoryToken", "UseToken", apperrors.KindNotFound, apperrors.ErrTokenNotFound)
 	}
 
-	previous := data.status
-	data.status = "used"
+	previous := data.value
+	data.value = "used"
 	m.data[key] = data
 
 	return previous, nil

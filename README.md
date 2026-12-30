@@ -442,8 +442,9 @@ El servicio de tokens (`internal/adapters/auth`) firma con HS256. El servicio de
 - Cada refresco entrega un par nuevo y marca el anterior como usado.
 - Cada inicio de sesión tiene un identificador (`sid`) que comparten sus dos tokens y que se conserva al refrescar.
 - `Logout` revoca el `sid`, así que los tokens de acceso y de refresco de esa sesión dejan de servir de inmediato. Las demás sesiones del usuario siguen activas.
+- Cambiar la contraseña o eliminar el usuario cierra todas sus sesiones: se guarda la hora del cambio y se rechazan los tokens emitidos hasta ese momento. Un inicio de sesión hecho en ese mismo segundo también se rechaza.
 - Reutilizar un token de refresco devuelve `ErrTokenReused` y cierra la sesión completa. Un cliente que envíe dos veces el mismo refresco, por un reintento o por peticiones simultáneas, también la pierde.
-- Verificar un token consulta si su sesión está cerrada. Si el almacén falla, el token se rechaza.
+- Verificar un token consulta si su sesión está cerrada y si es anterior al último cierre de todas las sesiones del usuario. Si el almacén falla, el token se rechaza.
 - El estado de los tokens y las sesiones cerradas se guardan en Valkey si el caché está activo, y en memoria si no.
 
 > [!NOTE]
@@ -479,10 +480,13 @@ defer store.Close()
 
 ### Servicio de usuarios
 
-El servicio (`internal/domain/services/users`) crea usuarios y administradores, los lista y los borra. Además:
+El servicio (`internal/domain/services/users`) crea usuarios y administradores, los lista y los borra. Recibe el mismo servicio de tokens que la autenticación, para poder cerrar sesiones. Además:
 
 - **Actualizar datos:** nombre, apellido y nombre de usuario, por separado o juntos. Los campos vacíos no cambian; el correo y el rol no se pueden modificar.
-- **Cambiar contraseña:** exige la contraseña actual; la nueva debe tener entre 8 y 128 caracteres. Las sesiones que ya estaban abiertas siguen activas.
+- **Cambiar contraseña:** exige la contraseña actual; la nueva debe tener entre 8 y 128 caracteres. Cierra todas las sesiones del usuario, incluida la actual.
+- **Eliminar usuario:** también cierra todas sus sesiones.
+
+Si el cierre de sesiones falla, la operación devuelve el error, pero la contraseña ya quedó cambiada o el usuario eliminado.
 
 ### Usar otra base de datos
 

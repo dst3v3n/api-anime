@@ -56,7 +56,7 @@ func TestCacheSet(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Error config cache %v", err)
 			}
-			initAddress := fmt.Sprintf("redis://%s:%d/%d", cfg.Host, cfg.Port, cfg.DB)
+			initAddress := fmt.Sprintf("%s:%d", cfg.Host, cfg.Port)
 
 			client, err := valkey.NewClient(valkey.ClientOption{
 				InitAddress: []string{initAddress},
@@ -123,7 +123,7 @@ func TestCacheGet(t *testing.T) {
 			}
 			t.Log(cfg)
 
-			initAddress := fmt.Sprintf("redis://%s:%d/%d", cfg.Host, cfg.Port, cfg.DB)
+			initAddress := fmt.Sprintf("%s:%d", cfg.Host, cfg.Port)
 
 			client, err := valkey.NewClient(valkey.ClientOption{
 				InitAddress: []string{initAddress},
@@ -140,9 +140,9 @@ func TestCacheGet(t *testing.T) {
 
 			ctx := context.Background()
 
-			error := cache.Get(ctx, tc.key, &data)
-			if (error != nil) != tc.wantError {
-				t.Errorf("Error obteniendo de caché = %v", err)
+			getErr := cache.Get(ctx, tc.key, &data)
+			if (getErr != nil) != tc.wantError {
+				t.Errorf("Error obteniendo de caché = %v", getErr)
 			}
 
 			if !tc.wantError {
