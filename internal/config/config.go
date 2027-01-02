@@ -4,15 +4,17 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/dst3v3n/api-anime/internal/domain/apperrors"
 	"github.com/spf13/viper"
 )
 
-func viperConfig() *viper.Viper {
+func viperConfig(path string) *viper.Viper {
 	v := viper.New()
-	v.SetConfigFile(".env")
+	path = filepath.Join(path, ".env")
+	v.SetConfigFile(path)
 	v.SetConfigType("env")
 
 	v.SetEnvPrefix("APIANIME")
@@ -75,7 +77,9 @@ func resolveSecret(v *viper.Viper, key, fallBack string) (string, error) {
 }
 
 func loadConfig() (*viper.Viper, config, error) {
-	v := viperConfig()
+	path, _ := projectRoot()
+
+	v := viperConfig(path)
 	v.AutomaticEnv()
 
 	cfg, err := getConfigEnv(v)

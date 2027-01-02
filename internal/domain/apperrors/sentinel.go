@@ -28,6 +28,16 @@ var (
 	ErrInvalidRole        = stderrors.New("rol inválido")
 	ErrRequiredField      = stderrors.New("campo obligatorio vacío")
 	ErrFieldTooLong       = stderrors.New("campo demasiado largo")
+
+	ErrInvalidRateLimit = stderrors.New("límite de peticiones inválido")
+
+	// Errores de la capa HTTP; no tienen alias en la raíz.
+	ErrMissingToken      = stderrors.New("falta el token de acceso")
+	ErrInvalidAuthHeader = stderrors.New("el header Authorization debe ser Bearer <token>")
+	ErrInvalidBasicAuth  = stderrors.New("el header Authorization debe ser Basic con correo y contraseña")
+	ErrInsufficientRole  = stderrors.New("no tienes permiso para esta acción")
+	ErrTooManyRequests   = stderrors.New("demasiadas peticiones, intenta más tarde")
+	ErrInvalidBody       = stderrors.New("el cuerpo de la petición es inválido")
 )
 
 func Classify(err error) Kind {

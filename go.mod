@@ -7,14 +7,16 @@ require (
 	github.com/alexedwards/argon2id v1.0.0
 	github.com/chromedp/cdproto v0.161.5
 	github.com/chromedp/chromedp v0.24.8
-	github.com/gin-gonic/gin v1.12.0
+	github.com/gin-contrib/logger v1.2.14
+	github.com/gin-gonic/gin v1.13.0
 	github.com/glebarez/sqlite v1.11.0
 	github.com/go-sql-driver/mysql v1.11.0
 	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/google/uuid v1.6.0
 	github.com/rs/zerolog v1.35.1
 	github.com/spf13/viper v1.21.0
-	github.com/valkey-io/valkey-go v1.0.80
+	github.com/valkey-io/valkey-go v1.0.81
+	github.com/valkey-io/valkey-go/valkeylimiter v1.0.81
 	golang.org/x/text v0.45.0
 	golang.org/x/time v0.16.0
 	gorm.io/driver/mysql v1.6.0

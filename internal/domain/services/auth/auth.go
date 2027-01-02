@@ -13,7 +13,7 @@ type AuthServices struct {
 	sql       ports.SQLPort
 	passHas   ports.PasswordHasher
 	token     ports.Token
-	dummyHash string // se verifica cuando el email no existe, para tardar lo mismo
+	dummyHash string
 }
 
 func NewAuthServices(sql ports.SQLPort, passHas ports.PasswordHasher, token ports.Token) (*AuthServices, error) {

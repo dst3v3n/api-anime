@@ -19,14 +19,14 @@ func (r Role) IsValid() bool {
 }
 
 type User struct {
-	ID        string
-	Name      string
-	LastName  string
-	Username  string
-	Email     string
-	Role      Role
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	ID        string    `json:"id"`
+	Name      string    `json:"name"`
+	LastName  string    `json:"last_name"`
+	Username  string    `json:"username"`
+	Email     string    `json:"email"`
+	Role      Role      `json:"role"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 type NewUser struct {
@@ -53,5 +53,4 @@ type UpdateUser struct {
 	Name     string
 	LastName string
 	Username string
-	Email    string
 }

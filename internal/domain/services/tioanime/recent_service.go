@@ -5,24 +5,18 @@ import (
 
 	"github.com/dst3v3n/api-anime/internal/domain/dto"
 	"github.com/dst3v3n/api-anime/internal/domain/services/cacheaside"
-	"github.com/dst3v3n/api-anime/internal/ports"
 )
 
-type recentService struct {
-	scraper ports.RecentScraperPort
-	cache   ports.CachePort
-}
-
-func (r *recentService) RecentEpisode(ctx context.Context) ([]dto.RecentEpisode, error) {
-	cacheKey := "recent-episode"
-	return cacheaside.Cached(ctx, r.cache, cacheKey, func(ctx context.Context) ([]dto.RecentEpisode, error) {
-		return r.scraper.RecentEpisode(ctx)
+func (t *TioanimeService) RecentEpisode(ctx context.Context) ([]dto.RecentEpisode, error) {
+	cacheKey := "RecentEpisode"
+	return cacheaside.Cached(ctx, t.cache, cacheKey, func(ctx context.Context) ([]dto.RecentEpisode, error) {
+		return t.scraperRecent.RecentEpisode(ctx)
 	})
 }
 
-func (r *recentService) RecentAnime(ctx context.Context) (dto.Anime, error) {
-	cacheKey := "recent-anime"
-	return cacheaside.Cached(ctx, r.cache, cacheKey, func(ctx context.Context) (dto.Anime, error) {
-		return r.scraper.RecentAnime(ctx)
+func (t *TioanimeService) RecentAnime(ctx context.Context) (dto.Anime, error) {
+	cacheKey := "RecentAnime"
+	return cacheaside.Cached(ctx, t.cache, cacheKey, func(ctx context.Context) (dto.Anime, error) {
+		return t.scraperRecent.RecentAnime(ctx)
 	})
 }

@@ -139,3 +139,15 @@ func (u *UsersServices) ChangePassword(ctx context.Context, ID, oldPassword, new
 	err = u.auth.RevokeUserSession(ctx, ID)
 	return apperrors.Wrap("users", op, err)
 }
+
+func (u *UsersServices) GetUser(ctx context.Context, ID string) (dto.User, error) {
+	const op = "GetUser"
+
+	if ID == "" {
+		return dto.User{}, apperrors.E("users", op, apperrors.KindInvalidInput, apperrors.ErrRequiredField)
+	}
+
+	user, err := u.sql.FindByID(ctx, ID)
+
+	return user, apperrors.Wrap("users", op, err)
+}
